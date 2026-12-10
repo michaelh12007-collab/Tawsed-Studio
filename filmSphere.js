@@ -342,7 +342,13 @@ function initSphere(THREE) {
     /* focus: tilt the chosen strip to face the camera and zoom in */
     let tilt = 0.25;
     let targetTilt = 0.25;
+    let tiltVel = 0;
+    // tilting far enough to bring the top or bottom strip to the front, no further
+    const TILT_MAX = Math.PI / 2 - bands[0].thetaMid;
+    const TILT_MIN = Math.PI / 2 - bands[bands.length - 1].thetaMid;
+    const clampTilt = (v) => THREE.MathUtils.clamp(v, TILT_MIN, TILT_MAX);
     onFocusChange = (index) => {
+        tiltVel = 0;
         if (index !== null) targetTilt = Math.PI / 2 - bands[index].thetaMid;
     };
 
@@ -374,6 +380,12 @@ function initSphere(THREE) {
         return Math.max(40, BAND_RADIUS * Math.sin(band.thetaMid) * pxPerUnit);
     }
 
+    // On-screen radius of the whole sphere of strips, for vertical scrolling.
+    function spherePx() {
+        const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+        return Math.max(60, (BAND_RADIUS * stage.clientHeight) / 2 / (camZ * t));
+    }
+
     let hoverBand = null;
 
     function hideTooltip() {
@@ -396,34 +408,57 @@ function initSphere(THREE) {
         tooltip.hidden = false;
     }
 
-    /* drag a strip to scroll it, drag the sphere to turn it, click to pick */
+    /*
+     * Dragging:
+     *   - on a strip, sideways  -> scrolls that strip around the sphere
+     *   - anywhere, up or down  -> scrolls the sphere up/down through the strips
+     *   - on the sphere/background, sideways -> turns the whole sphere
+     * Clicking (no drag) picks a frame.
+     */
     const DRAG_SPEED = 0.006;   // turning the whole sphere
     const FRICTION = 0.95;      // lower = a flicked strip glides further
+    const TILT_FRICTION = 3;    // vertical flicks glide a shorter way
     const MAX_FLICK = 18;       // rad/s
     let dragging = false;
     let dragBand = null;
+    let dragMode = null;        // 'strip' | 'tilt' | 'globe', decided once the drag starts moving
     let moved = false;
     let downX = 0;
     let downY = 0;
     let lastX = 0;
     let lastY = 0;
     let spinVel = 0;
-    let samples = [];           // recent {t, target} while dragging a strip, for flick speed
+    let stripSamples = [];      // recent {t, v} positions, used to work out flick speed
+    let tiltSamples = [];
+
+    function record(list, t, v) {
+        list.push({ t, v });
+        while (list.length > 2 && t - list[0].t > 120) list.shift();
+    }
+
+    function flickSpeed(list, now) {
+        if (list.length < 2) return 0;
+        const first = list[0];
+        const last = list[list.length - 1];
+        const span = (last.t - first.t) / 1000;
+        if (span <= 0.01 || now - last.t >= 80) return 0; // pointer had stopped: no flick
+        return THREE.MathUtils.clamp((last.v - first.v) / span, -MAX_FLICK, MAX_FLICK);
+    }
 
     canvas.addEventListener('pointerdown', (e) => {
         if (e.button !== 0) return;
         dragging = true;
         moved = false;
+        dragMode = null;
         downX = lastX = e.clientX;
         downY = lastY = e.clientY;
         const p = pick(e, { allowGap: true });
         dragBand = p ? p.band : null;
-        if (dragBand) {
-            dragBand.vel = 0;
-            samples = [{ t: e.timeStamp, target: dragBand.target }];
-        } else {
-            spinVel = 0;
-        }
+        if (dragBand) dragBand.vel = 0;
+        spinVel = 0;
+        tiltVel = 0;
+        stripSamples = dragBand ? [{ t: e.timeStamp, v: dragBand.target }] : [];
+        tiltSamples = [{ t: e.timeStamp, v: targetTilt }];
         canvas.setPointerCapture(e.pointerId);
     });
 
@@ -438,46 +473,63 @@ function initSphere(THREE) {
         lastY = e.clientY;
         if (!moved && Math.hypot(e.clientX - downX, e.clientY - downY) > 5) {
             moved = true;
+            const sideways = Math.abs(e.clientX - downX) > Math.abs(e.clientY - downY);
+            // on a strip, lock to one direction so a scroll stays clean
+            dragMode = dragBand ? (sideways ? 'strip' : 'tilt') : 'globe';
             stage.classList.add('is-dragging');
             hideTooltip();
             hint.classList.add('is-hidden');
         }
         if (!moved) return;
-        if (dragBand) {
-            // strips scroll sideways only, and follow the pointer 1:1
+
+        if (dragMode === 'strip') {
+            // follows the pointer 1:1 around the ring
             dragBand.target += dx / ringPx(dragBand);
-            samples.push({ t: e.timeStamp, target: dragBand.target });
-            while (samples.length > 2 && e.timeStamp - samples[0].t > 120) samples.shift();
-        } else {
+            record(stripSamples, e.timeStamp, dragBand.target);
+            return;
+        }
+        if (dragMode === 'globe') {
             globe.rotation.y += dx * DRAG_SPEED;
             spinVel = dx * DRAG_SPEED;
-            targetTilt = THREE.MathUtils.clamp(targetTilt + dy * 0.005, -1.1, 1.1);
         }
+        // up/down scrolls the sphere through its strips, 1:1 with the pointer
+        targetTilt = clampTilt(targetTilt + dy / spherePx());
+        record(tiltSamples, e.timeStamp, targetTilt);
     });
 
     function endDrag(e) {
-        // a flick hands its speed to the strip so it keeps gliding around
-        if (dragBand && moved && e && samples.length > 1) {
-            const first = samples[0];
-            const last = samples[samples.length - 1];
-            const span = (last.t - first.t) / 1000;
-            const stillFor = e.timeStamp - last.t;
-            if (span > 0.01 && stillFor < 80) {
-                const v = (last.target - first.target) / span;
-                dragBand.vel = THREE.MathUtils.clamp(v, -MAX_FLICK, MAX_FLICK);
-            }
+        // a flick keeps gliding after you let go
+        if (moved && e) {
+            if (dragMode === 'strip') dragBand.vel = flickSpeed(stripSamples, e.timeStamp);
+            else tiltVel = flickSpeed(tiltSamples, e.timeStamp);
         }
         dragging = false;
         dragBand = null;
-        samples = [];
+        dragMode = null;
+        stripSamples = [];
+        tiltSamples = [];
         stage.classList.remove('is-dragging');
     }
 
-    // sideways trackpad swipe / shift+wheel scrolls the strip under the pointer
+    // Mouse wheel / trackpad over the sphere:
+    //   up/down scrolls the sphere through its strips (the page takes over at the top/bottom strip)
+    //   sideways (or shift+wheel) scrolls the strip under the pointer
     canvas.addEventListener('wheel', (e) => {
-        const dx = e.deltaX || (e.shiftKey ? e.deltaY : 0);
-        if (Math.abs(dx) <= Math.abs(e.shiftKey ? 0 : e.deltaY)) return; // vertical: let the page scroll
-        const p = pick(e);
+        const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? stage.clientHeight : 1;
+        const sideways = e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY);
+
+        if (!sideways) {
+            const next = clampTilt(targetTilt - (e.deltaY * unit) / spherePx());
+            if (Math.abs(next - targetTilt) < 1e-4) return; // at the end: let the page scroll
+            e.preventDefault();
+            targetTilt = next;
+            tiltVel = 0;
+            hint.classList.add('is-hidden');
+            return;
+        }
+
+        const dx = (e.deltaX || e.deltaY) * unit;
+        const p = pick(e, { allowGap: true });
         const band = p ? p.band : focusIndex !== null ? bands[focusIndex] : null;
         if (!band) return;
         e.preventDefault();
@@ -485,11 +537,17 @@ function initSphere(THREE) {
         band.vel = 0;
     }, { passive: false });
 
-    // arrow keys step the selected category's strip one frame at a time
+    // With a category selected: ←/→ step its strip one frame, ↑/↓ move to the next strip
     document.addEventListener('keydown', (e) => {
-        if (focusIndex === null || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+        if (focusIndex === null || !e.key.startsWith('Arrow')) return;
         if (e.target.closest('input, textarea, select, [contenteditable]')) return;
         e.preventDefault();
+        if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+            const next = THREE.MathUtils.clamp(focusIndex + (e.key === 'ArrowDown' ? 1 : -1), 0, bands.length - 1);
+            setFocus(next);
+            showCategoryList(next);
+            return;
+        }
         const band = bands[focusIndex];
         const step = (Math.PI * 2) / (band.frames * band.repeat);
         band.vel = 0;
@@ -528,7 +586,12 @@ function initSphere(THREE) {
             globe.rotation.y += spinVel;
             spinVel *= Math.exp(-4 * dt);
         }
-        tilt += (targetTilt - tilt) * ease(5);
+        if (!dragging && tiltVel !== 0) {
+            targetTilt = clampTilt(targetTilt + tiltVel * dt);
+            tiltVel *= Math.exp(-TILT_FRICTION * dt);
+            if (Math.abs(tiltVel) < 0.01 || targetTilt === TILT_MIN || targetTilt === TILT_MAX) tiltVel = 0;
+        }
+        tilt += (targetTilt - tilt) * ease(10);
         globe.rotation.x = tilt;
 
         const wantZ = focusIndex !== null ? Math.min(baseZ, 2.9) : baseZ;

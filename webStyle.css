@@ -54,7 +54,7 @@ select {
   overflow: hidden;
   background: radial-gradient(ellipse at 50% 45%, #2a1a40 0%, #0e0b09 70%);
   cursor: grab;
-  touch-action: pan-y;
+  touch-action: none; /* swipes in every direction scroll the sphere, not the page */
   user-select: none;
 }
 
