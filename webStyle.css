@@ -1,10 +1,15 @@
 /* Base styles */
-{
+*{
   box-sizing: border-box;
 }
 
 html {
   scroll-behavior: smooth;
+}
+film-selector{
+  display: flex;
+  direction: column;
+
 }
 
 body {
