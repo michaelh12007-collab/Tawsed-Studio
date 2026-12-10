@@ -5,7 +5,8 @@ import { filmCategories } from './films.js';
 const FRAME_H = 256;       // texture height of a strip (and width of a square piece)
 const MIN_FRAMES = 3;      // strips with fewer films are padded with "Coming soon"
 const CORE_RADIUS = 1.05;  // the purple sphere
-const BAND_RADIUS = 1.35;  // strips float this far out from the centre
+const BAND_RADIUS = 1.17;  // strips float this far out from the centre
+const VISIBLE_LINES = 5;   // how many strips show at once; the rest fade out
 const PIECE_SPACING = 2.2; // room each piece takes around a ring, in piece widths (bigger = fewer, wider gaps)
 
 const stage = document.getElementById('film-stage');
@@ -289,7 +290,7 @@ function initSphere(THREE) {
         const slotPx = (circumference / (frames * repeat)) * pxPerUnit;
 
         // target = where the strip is heading; the mesh eases toward it every frame
-        const band = { cat, frames, repeat, slotPx, thetaMid, glow: 0, vel: 0, target: i * 0.7 };
+        const band = { cat, frames, repeat, slotPx, thetaMid, glow: 0, vel: 0, target: i * 0.7, opacity: 0 };
         const stripCanvas = makeStripCanvas(cat, frames, slotPx, () => {
             if (band.texture) band.texture.needsUpdate = true;
         });
@@ -302,7 +303,9 @@ function initSphere(THREE) {
 
         const material = new THREE.MeshStandardMaterial({
             map: texture,
-            alphaTest: 0.5,
+            transparent: true,  // so strips can fade in and out
+            opacity: 0,
+            alphaTest: 0.02,    // sprocket holes stay see-through
             side: THREE.DoubleSide,
             roughness: 0.6,
             metalness: 0.05,
@@ -331,7 +334,7 @@ function initSphere(THREE) {
         renderer.setSize(w, h);
         camera.aspect = w / h;
         const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-        const fit = 1.6;
+        const fit = 1.45;
         baseZ = Math.max(fit / t, fit / (t * camera.aspect)) + 0.4;
         camera.updateProjectionMatrix();
     }
@@ -361,7 +364,9 @@ function initSphere(THREE) {
         const r = canvas.getBoundingClientRect();
         pointer.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
         raycaster.setFromCamera(pointer, camera);
-        const hit = raycaster.intersectObjects(hitTargets, false)[0];
+        // skip strips that are faded out
+        const hit = raycaster.intersectObjects(hitTargets, false)
+            .find((h) => h.object === core || bands[h.object.userData.bandIndex].shown);
         if (!hit || hit.object === core) return null;
         const band = bands[hit.object.userData.bandIndex];
         const u = ((hit.uv.x * band.repeat) % 1) * band.frames;
@@ -594,11 +599,22 @@ function initSphere(THREE) {
         tilt += (targetTilt - tilt) * ease(10);
         globe.rotation.x = tilt;
 
-        const wantZ = focusIndex !== null ? Math.min(baseZ, 2.9) : baseZ;
+        const wantZ = focusIndex !== null ? Math.min(baseZ, 2.7) : baseZ;
         camZ += (wantZ - camZ) * ease(4);
         camera.position.z = camZ;
 
+        // Only VISIBLE_LINES strips show: the ones nearest the front as you scroll up/down.
+        const centre = (Math.PI / 2 - tilt - THETA_MIN) / slot - 0.5; // strip index facing the camera
+        const first = THREE.MathUtils.clamp(Math.round(centre) - Math.floor(VISIBLE_LINES / 2), 0,
+            Math.max(0, bands.length - VISIBLE_LINES));
+
         for (const b of bands) {
+            const i = b.cat.index;
+            b.shown = i >= first && i < first + VISIBLE_LINES;
+            b.opacity += ((b.shown ? 1 : 0) - b.opacity) * ease(8);
+            b.material.opacity = b.opacity;
+            b.mesh.visible = b.opacity > 0.02;
+
             const active = b === hoverBand || b.cat.index === focusIndex;
             b.glow += ((active ? 1 : 0) - b.glow) * ease(6);
             b.material.emissiveIntensity = b.glow * 0.3;
