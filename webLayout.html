@@ -2,13 +2,28 @@
 <html lang = "en">
     <header>
         <h1>TAWSED</h1>
+        <p>Welcome to Tawsed, a creative studio for artists and developers. Here you can create, share, and manage your projects.</p>
+        <hr>
     </header>
+
     <section>
         <h2>Creative Studio</h2>
-        <div> 
-            <button type="button">Post it Note</button>
-            <input type="text" name="Username" placeholder="Username">
+        <div>
+            <canvas id="creative-board" width="500" height="400" style="border:1px solid black;"></canvas>
             
+            
+        </div>
+        <div>
+            <button id="postNote" type="button">Post it Note</button>
+            <button id="notes">Notes</button>
+            <button id="projects">Projects</button>
+            <button id="titles">Titles</button>
+            <button id="timeline">Timeline</button>
+            <button id="ideaList">Idea List</button>
+            <button id="calendar">Calendar</button>
+            <button id="portfolio">Portfolio</button>
+            <button id="contacts">Contacts</button>
+            <button id="polariod">Import work</button>
         </div>
     </section>
 
@@ -19,17 +34,45 @@
 
     <section>
         <h2>Shop</h2>
+        <div>
+            <p>Purchase Tokens</p>
+            <hr>
+            
+            <button id="tokenDown" type="button">&lt;</button>
+            <span id="tokenCount">0</span>
+            <button id="tokenUp" type="button">&gt;</button>
+        </div>
 
     </section>
 
     <section>
         <h2>Films</h2>
-        
+        <div>
+            <h3>Commericals</h3>
+            
+            <hidden>
+            <h3>Music Videos</h3>
+            <h3> Animated Series</h3>
+            <h3>Animated Shorts</h3>
+            <h3>Live Series</h3>
+            <h3>Live Shorts</h3>
+            <h3>Tutorials</h3>
+            <h3>Behind the scenes</h3>
+            <h3> Skate Videos</h3>
+            </hidden>
+            
+
+
+        </div>
     </section>
     <body>
 
 
     </body>
-
+    <style>
+        @import url('webStyle.css');
+    </style>
+    <script src="creativeStudio.js"></script>
+    <script src="shop.js"></script>
 
 </html>
