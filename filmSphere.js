@@ -266,7 +266,6 @@ function initSphere(THREE) {
     const bandLen = Math.min(slot * 0.62, 0.08 * Math.PI);
     const frameArc = BAND_RADIUS * bandLen * (FRAME_W / FRAME_H);
     const anisotropy = renderer.capabilities.getMaxAnisotropy();
-    const motionScale = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.15 : 1;
 
     const bands = categories.map((cat, i) => {
         const thetaStart = THETA_MIN + i * slot + (slot - bandLen) / 2;
@@ -275,7 +274,7 @@ function initSphere(THREE) {
         const framesAround = (2 * Math.PI * BAND_RADIUS * Math.sin(thetaMid)) / frameArc;
         const repeat = Math.max(1, Math.round(framesAround / frames));
 
-        const band = { cat, frames, repeat, thetaMid, pause: 0 };
+        const band = { cat, frames, repeat, thetaMid, glow: 0, vel: 0 };
         const stripCanvas = makeStripCanvas(cat, frames, () => {
             if (band.texture) band.texture.needsUpdate = true;
         });
@@ -304,14 +303,7 @@ function initSphere(THREE) {
         mesh.rotation.y = i * 0.7;
         globe.add(mesh);
 
-        return Object.assign(band, {
-            texture,
-            material,
-            mesh,
-            dir: i % 2 === 0 ? 1 : -1,
-            speed: 0.07 + (i % 3) * 0.025,
-            phase: i * 1.3,
-        });
+        return Object.assign(band, { texture, material, mesh });
     });
 
     /* camera framing */
@@ -378,8 +370,10 @@ function initSphere(THREE) {
         tooltip.hidden = false;
     }
 
-    /* drag to spin, click to pick */
+    /* drag a strip to scroll it, drag the sphere to turn it, click to pick */
+    const DRAG_SPEED = 0.006;
     let dragging = false;
+    let dragBand = null;
     let moved = false;
     let downX = 0;
     let downY = 0;
@@ -393,7 +387,10 @@ function initSphere(THREE) {
         moved = false;
         downX = lastX = e.clientX;
         downY = lastY = e.clientY;
-        spinVel = 0;
+        const p = pick(e);
+        dragBand = p ? p.band : null;
+        if (dragBand) dragBand.vel = 0;
+        else spinVel = 0;
         canvas.setPointerCapture(e.pointerId);
     });
 
@@ -413,16 +410,42 @@ function initSphere(THREE) {
             hint.classList.add('is-hidden');
         }
         if (moved) {
-            globe.rotation.y += dx * 0.006;
-            spinVel = dx * 0.006;
+            if (dragBand) {
+                dragBand.mesh.rotation.y += dx * DRAG_SPEED;
+                dragBand.vel = dx * DRAG_SPEED;
+            } else {
+                globe.rotation.y += dx * DRAG_SPEED;
+                spinVel = dx * DRAG_SPEED;
+            }
             targetTilt = THREE.MathUtils.clamp(targetTilt + dy * 0.005, -1.1, 1.1);
         }
     });
 
     function endDrag() {
         dragging = false;
+        dragBand = null;
         stage.classList.remove('is-dragging');
     }
+
+    // sideways trackpad swipe / shift+wheel scrolls the strip under the pointer
+    canvas.addEventListener('wheel', (e) => {
+        const dx = e.deltaX || (e.shiftKey ? e.deltaY : 0);
+        if (Math.abs(dx) <= Math.abs(e.shiftKey ? 0 : e.deltaY)) return; // vertical: let the page scroll
+        const p = pick(e);
+        const band = p ? p.band : focusIndex !== null ? bands[focusIndex] : null;
+        if (!band) return;
+        e.preventDefault();
+        band.mesh.rotation.y -= dx * 0.003;
+        band.vel = 0;
+    }, { passive: false });
+
+    // arrow keys scroll the selected category's strip
+    document.addEventListener('keydown', (e) => {
+        if (focusIndex === null || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+        if (e.target.closest('input, textarea, select, [contenteditable]')) return;
+        e.preventDefault();
+        bands[focusIndex].vel += e.key === 'ArrowRight' ? 0.03 : -0.03;
+    });
 
     canvas.addEventListener('pointerup', (e) => {
         if (!dragging) return;
@@ -460,19 +483,19 @@ function initSphere(THREE) {
         globe.rotation.x = tilt;
 
         const wantZ = focusIndex !== null ? Math.min(baseZ, 3) : baseZ;
-        const t = clock.elapsedTime;
         camZ += (wantZ - camZ) * ease(4);
         camera.position.z = camZ;
 
         for (const b of bands) {
             const active = b === hoverBand || b.cat.index === focusIndex;
-            b.pause += ((active ? 1 : 0) - b.pause) * ease(6);
-            b.mesh.rotation.y += b.dir * b.speed * motionScale * (1 - b.pause) * dt;
-            // gentle hover: each strip bobs and sways on its own rhythm
-            const float = motionScale * (1 - b.pause);
-            b.mesh.position.y = Math.sin(t * 0.9 + b.phase) * 0.035 * float;
-            b.mesh.rotation.z = Math.sin(t * 0.6 + b.phase) * 0.03 * float;
-            b.material.emissiveIntensity = b.pause * 0.3;
+            b.glow += ((active ? 1 : 0) - b.glow) * ease(6);
+            b.material.emissiveIntensity = b.glow * 0.3;
+            // strips stay still unless scrolled; a flick glides to a stop
+            if (b !== dragBand && b.vel !== 0) {
+                b.mesh.rotation.y += b.vel;
+                b.vel *= Math.exp(-4 * dt);
+                if (Math.abs(b.vel) < 1e-5) b.vel = 0;
+            }
         }
 
         renderer.render(scene, camera);
