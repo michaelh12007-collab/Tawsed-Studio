@@ -288,7 +288,8 @@ function initSphere(THREE) {
         const repeat = Math.max(1, Math.floor(piecesAround / frames));
         const slotPx = (circumference / (frames * repeat)) * pxPerUnit;
 
-        const band = { cat, frames, repeat, slotPx, thetaMid, glow: 0, vel: 0 };
+        // target = where the strip is heading; the mesh eases toward it every frame
+        const band = { cat, frames, repeat, slotPx, thetaMid, glow: 0, vel: 0, target: i * 0.7 };
         const stripCanvas = makeStripCanvas(cat, frames, slotPx, () => {
             if (band.texture) band.texture.needsUpdate = true;
         });
@@ -314,7 +315,7 @@ function initSphere(THREE) {
             material,
         );
         mesh.userData.bandIndex = i;
-        mesh.rotation.y = i * 0.7;
+        mesh.rotation.y = band.target;
         globe.add(mesh);
 
         return Object.assign(band, { texture, material, mesh });
@@ -350,7 +351,7 @@ function initSphere(THREE) {
     const pointer = new THREE.Vector2();
     const hitTargets = [core, ...bands.map((b) => b.mesh)];
 
-    function pick(e) {
+    function pick(e, { allowGap = false } = {}) {
         const r = canvas.getBoundingClientRect();
         pointer.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
         raycaster.setFromCamera(pointer, camera);
@@ -359,10 +360,18 @@ function initSphere(THREE) {
         const band = bands[hit.object.userData.bandIndex];
         const u = ((hit.uv.x * band.repeat) % 1) * band.frames;
         const k = Math.min(band.frames - 1, Math.floor(u));
-        // ignore the empty gap between pieces
+        // the empty gap between pieces doesn't count as a frame (but can still be dragged)
         const offset = Math.abs((u - k) - 0.5) * band.slotPx;
-        if (offset > pieceWidth(band.slotPx) / 2) return null;
+        if (!allowGap && offset > pieceWidth(band.slotPx) / 2) return null;
         return { band, k };
+    }
+
+    // On-screen radius of a strip's ring, in CSS pixels. Dividing a drag
+    // distance by this keeps the frame under your finger moving with it.
+    function ringPx(band) {
+        const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+        const pxPerUnit = stage.clientHeight / 2 / (camZ * t);
+        return Math.max(40, BAND_RADIUS * Math.sin(band.thetaMid) * pxPerUnit);
     }
 
     let hoverBand = null;
@@ -388,7 +397,9 @@ function initSphere(THREE) {
     }
 
     /* drag a strip to scroll it, drag the sphere to turn it, click to pick */
-    const DRAG_SPEED = 0.006;
+    const DRAG_SPEED = 0.006;   // turning the whole sphere
+    const FRICTION = 0.95;      // lower = a flicked strip glides further
+    const MAX_FLICK = 18;       // rad/s
     let dragging = false;
     let dragBand = null;
     let moved = false;
@@ -397,6 +408,7 @@ function initSphere(THREE) {
     let lastX = 0;
     let lastY = 0;
     let spinVel = 0;
+    let samples = [];           // recent {t, target} while dragging a strip, for flick speed
 
     canvas.addEventListener('pointerdown', (e) => {
         if (e.button !== 0) return;
@@ -404,10 +416,14 @@ function initSphere(THREE) {
         moved = false;
         downX = lastX = e.clientX;
         downY = lastY = e.clientY;
-        const p = pick(e);
+        const p = pick(e, { allowGap: true });
         dragBand = p ? p.band : null;
-        if (dragBand) dragBand.vel = 0;
-        else spinVel = 0;
+        if (dragBand) {
+            dragBand.vel = 0;
+            samples = [{ t: e.timeStamp, target: dragBand.target }];
+        } else {
+            spinVel = 0;
+        }
         canvas.setPointerCapture(e.pointerId);
     });
 
@@ -426,21 +442,34 @@ function initSphere(THREE) {
             hideTooltip();
             hint.classList.add('is-hidden');
         }
-        if (moved) {
-            if (dragBand) {
-                dragBand.mesh.rotation.y += dx * DRAG_SPEED;
-                dragBand.vel = dx * DRAG_SPEED;
-            } else {
-                globe.rotation.y += dx * DRAG_SPEED;
-                spinVel = dx * DRAG_SPEED;
-            }
+        if (!moved) return;
+        if (dragBand) {
+            // strips scroll sideways only, and follow the pointer 1:1
+            dragBand.target += dx / ringPx(dragBand);
+            samples.push({ t: e.timeStamp, target: dragBand.target });
+            while (samples.length > 2 && e.timeStamp - samples[0].t > 120) samples.shift();
+        } else {
+            globe.rotation.y += dx * DRAG_SPEED;
+            spinVel = dx * DRAG_SPEED;
             targetTilt = THREE.MathUtils.clamp(targetTilt + dy * 0.005, -1.1, 1.1);
         }
     });
 
-    function endDrag() {
+    function endDrag(e) {
+        // a flick hands its speed to the strip so it keeps gliding around
+        if (dragBand && moved && e && samples.length > 1) {
+            const first = samples[0];
+            const last = samples[samples.length - 1];
+            const span = (last.t - first.t) / 1000;
+            const stillFor = e.timeStamp - last.t;
+            if (span > 0.01 && stillFor < 80) {
+                const v = (last.target - first.target) / span;
+                dragBand.vel = THREE.MathUtils.clamp(v, -MAX_FLICK, MAX_FLICK);
+            }
+        }
         dragging = false;
         dragBand = null;
+        samples = [];
         stage.classList.remove('is-dragging');
     }
 
@@ -452,21 +481,24 @@ function initSphere(THREE) {
         const band = p ? p.band : focusIndex !== null ? bands[focusIndex] : null;
         if (!band) return;
         e.preventDefault();
-        band.mesh.rotation.y -= dx * 0.003;
+        band.target -= dx / ringPx(band);
         band.vel = 0;
     }, { passive: false });
 
-    // arrow keys scroll the selected category's strip
+    // arrow keys step the selected category's strip one frame at a time
     document.addEventListener('keydown', (e) => {
         if (focusIndex === null || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
         if (e.target.closest('input, textarea, select, [contenteditable]')) return;
         e.preventDefault();
-        bands[focusIndex].vel += e.key === 'ArrowRight' ? 0.03 : -0.03;
+        const band = bands[focusIndex];
+        const step = (Math.PI * 2) / (band.frames * band.repeat);
+        band.vel = 0;
+        band.target += e.key === 'ArrowRight' ? step : -step;
     });
 
     canvas.addEventListener('pointerup', (e) => {
         if (!dragging) return;
-        endDrag();
+        endDrag(e);
         if (moved) return;
         const p = pick(e);
         if (p) {
@@ -478,7 +510,7 @@ function initSphere(THREE) {
             showCategoryList(null);
         }
     });
-    canvas.addEventListener('pointercancel', endDrag);
+    canvas.addEventListener('pointercancel', () => endDrag(null));
     canvas.addEventListener('pointerleave', () => {
         if (dragging) return;
         hoverBand = null;
@@ -507,12 +539,14 @@ function initSphere(THREE) {
             const active = b === hoverBand || b.cat.index === focusIndex;
             b.glow += ((active ? 1 : 0) - b.glow) * ease(6);
             b.material.emissiveIntensity = b.glow * 0.3;
-            // strips stay still unless scrolled; a flick glides to a stop
+            // strips stay still unless scrolled; a flick glides on and slows to a stop
             if (b !== dragBand && b.vel !== 0) {
-                b.mesh.rotation.y += b.vel;
-                b.vel *= Math.exp(-4 * dt);
-                if (Math.abs(b.vel) < 1e-5) b.vel = 0;
+                b.target += b.vel * dt;
+                b.vel *= Math.exp(-FRICTION * dt);
+                if (Math.abs(b.vel) < 0.01) b.vel = 0;
             }
+            // ease toward the target so motion is smooth between pointer events
+            b.mesh.rotation.y += (b.target - b.mesh.rotation.y) * ease(18);
         }
 
         renderer.render(scene, camera);

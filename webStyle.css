@@ -83,7 +83,10 @@ select {
   left: 50%;
   bottom: 12px;
   transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 32px);
   margin: 0;
+  text-align: center;
   font-size: 0.8rem;
   color: rgba(239, 230, 214, 0.55);
   pointer-events: none;
