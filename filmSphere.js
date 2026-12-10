@@ -2,10 +2,11 @@
 // Each strip is one category from films.js and scrolls horizontally around the sphere.
 import { filmCategories } from './films.js';
 
-const FRAME_W = 240;      // texture pixels per frame
-const FRAME_H = 256;      // texture height of a strip
-const MIN_FRAMES = 4;     // strips with fewer films are padded with "Coming soon"
-const BAND_RADIUS = 1.4;  // strips float this far out from the sphere (radius 1)
+const FRAME_H = 256;       // texture height of a strip (and width of a square piece)
+const MIN_FRAMES = 3;      // strips with fewer films are padded with "Coming soon"
+const CORE_RADIUS = 0.75;  // the purple sphere
+const BAND_RADIUS = 1.25;  // strips float this far out from the centre
+const PIECE_SPACING = 2.2; // room each piece takes around a ring, in piece widths (bigger = fewer, wider gaps)
 
 const stage = document.getElementById('film-stage');
 const nav = document.getElementById('film-category-nav');
@@ -173,39 +174,48 @@ function drawPicture(ctx, x, y, w, h, cat, k, img) {
     ctx.restore();
 }
 
-function makeStripCanvas(cat, frames, onChange) {
+// Each strip texture holds `frames` slots. Every slot has one square film
+// piece in the middle and empty (transparent) space around it, so the
+// pieces float apart instead of joining into one continuous strip.
+function pieceWidth(slotPx) {
+    return Math.min(FRAME_H, slotPx - 24);
+}
+
+function makeStripCanvas(cat, frames, slotPx, onChange) {
     const canvas = document.createElement('canvas');
-    canvas.width = FRAME_W * frames;
+    canvas.width = Math.round(slotPx * frames);
     canvas.height = FRAME_H;
     const ctx = canvas.getContext('2d');
     const images = [];
+    const pw = pieceWidth(slotPx);
 
     function draw() {
-        const W = canvas.width;
-        ctx.clearRect(0, 0, W, FRAME_H);
-
-        // plain dark film base
-        ctx.fillStyle = '#15121c';
-        ctx.fillRect(0, 0, W, FRAME_H);
+        ctx.clearRect(0, 0, canvas.width, FRAME_H);
 
         for (let k = 0; k < frames; k++) {
-            drawPicture(ctx, k * FRAME_W + 16, 46, FRAME_W - 32, FRAME_H - 92, cat, k, images[k]);
-        }
+            const x = k * slotPx + (slotPx - pw) / 2;
 
-        // punch sprocket holes all the way through (transparent)
-        ctx.globalCompositeOperation = 'destination-out';
-        const holesPerFrame = 3;
-        const gap = FRAME_W / holesPerFrame;
-        const hw = 30;
-        const hh = 18;
-        for (let h = 0; h < frames * holesPerFrame; h++) {
-            const hx = h * gap + (gap - hw) / 2;
-            roundRectPath(ctx, hx, 12, hw, hh, 5);
+            // dark film piece
+            ctx.fillStyle = '#15121c';
+            roundRectPath(ctx, x, 0, pw, FRAME_H, 10);
             ctx.fill();
-            roundRectPath(ctx, hx, FRAME_H - 12 - hh, hw, hh, 5);
-            ctx.fill();
+            drawPicture(ctx, x + 14, 40, pw - 28, FRAME_H - 80, cat, k, images[k]);
+
+            // punch sprocket holes through the piece (transparent)
+            ctx.globalCompositeOperation = 'destination-out';
+            const holes = 3;
+            const gap = pw / holes;
+            const hw = 28;
+            const hh = 16;
+            for (let h = 0; h < holes; h++) {
+                const hx = x + h * gap + (gap - hw) / 2;
+                roundRectPath(ctx, hx, 12, hw, hh, 5);
+                ctx.fill();
+                roundRectPath(ctx, hx, FRAME_H - 12 - hh, hw, hh, 5);
+                ctx.fill();
+            }
+            ctx.globalCompositeOperation = 'source-over';
         }
-        ctx.globalCompositeOperation = 'source-over';
     }
 
     cat.films.forEach((film, k) => {
@@ -249,7 +259,7 @@ function initSphere(THREE) {
     scene.add(globe);
 
     const core = new THREE.Mesh(
-        new THREE.SphereGeometry(1, 64, 48),
+        new THREE.SphereGeometry(CORE_RADIUS, 64, 48),
         new THREE.MeshStandardMaterial({
             color: 0x7b3fd1,
             emissive: 0x2e0f5c,
@@ -260,22 +270,26 @@ function initSphere(THREE) {
     globe.add(core);
 
     // Lay the strips out as latitude bands between the poles.
-    const THETA_MIN = 0.16 * Math.PI;
-    const THETA_MAX = 0.84 * Math.PI;
+    const THETA_MIN = 0.1 * Math.PI;
+    const THETA_MAX = 0.9 * Math.PI;
     const slot = (THETA_MAX - THETA_MIN) / categories.length;
-    const bandLen = Math.min(slot * 0.62, 0.08 * Math.PI);
-    const frameArc = BAND_RADIUS * bandLen * (FRAME_W / FRAME_H);
+    const bandLen = Math.min(slot * 0.92, 0.12 * Math.PI);
+    const bandHeight = BAND_RADIUS * bandLen;   // a square piece is this wide too
+    const pxPerUnit = FRAME_H / bandHeight;
     const anisotropy = renderer.capabilities.getMaxAnisotropy();
 
     const bands = categories.map((cat, i) => {
         const thetaStart = THETA_MIN + i * slot + (slot - bandLen) / 2;
         const thetaMid = thetaStart + bandLen / 2;
         const frames = Math.max(cat.films.length, MIN_FRAMES);
-        const framesAround = (2 * Math.PI * BAND_RADIUS * Math.sin(thetaMid)) / frameArc;
-        const repeat = Math.max(1, Math.round(framesAround / frames));
+        // how many pieces fit around this ring with a gap between each
+        const circumference = 2 * Math.PI * BAND_RADIUS * Math.sin(thetaMid);
+        const piecesAround = Math.floor(circumference / (bandHeight * PIECE_SPACING));
+        const repeat = Math.max(1, Math.floor(piecesAround / frames));
+        const slotPx = (circumference / (frames * repeat)) * pxPerUnit;
 
-        const band = { cat, frames, repeat, thetaMid, glow: 0, vel: 0 };
-        const stripCanvas = makeStripCanvas(cat, frames, () => {
+        const band = { cat, frames, repeat, slotPx, thetaMid, glow: 0, vel: 0 };
+        const stripCanvas = makeStripCanvas(cat, frames, slotPx, () => {
             if (band.texture) band.texture.needsUpdate = true;
         });
 
@@ -343,8 +357,11 @@ function initSphere(THREE) {
         const hit = raycaster.intersectObjects(hitTargets, false)[0];
         if (!hit || hit.object === core) return null;
         const band = bands[hit.object.userData.bandIndex];
-        const u = (hit.uv.x * band.repeat) % 1;
-        const k = Math.min(band.frames - 1, Math.floor(u * band.frames));
+        const u = ((hit.uv.x * band.repeat) % 1) * band.frames;
+        const k = Math.min(band.frames - 1, Math.floor(u));
+        // ignore the empty gap between pieces
+        const offset = Math.abs((u - k) - 0.5) * band.slotPx;
+        if (offset > pieceWidth(band.slotPx) / 2) return null;
         return { band, k };
     }
 
@@ -482,7 +499,7 @@ function initSphere(THREE) {
         tilt += (targetTilt - tilt) * ease(5);
         globe.rotation.x = tilt;
 
-        const wantZ = focusIndex !== null ? Math.min(baseZ, 3) : baseZ;
+        const wantZ = focusIndex !== null ? Math.min(baseZ, 2.7) : baseZ;
         camZ += (wantZ - camZ) * ease(4);
         camera.position.z = camZ;
 
