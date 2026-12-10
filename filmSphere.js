@@ -6,7 +6,20 @@ const FRAME_H = 256;       // texture height of a strip (and width of a square p
 const MIN_FRAMES = 3;      // strips with fewer films are padded with "Coming soon"
 const CORE_RADIUS = 1.05;  // the purple sphere
 const BAND_RADIUS = 1.17;  // strips float this far out from the centre
-const VISIBLE_LINES = 5;   // how many strips show at once; the rest fade out
+const VISIBLE_LINES = 5;   // how many strips stand out at once; the rest shrink into the sphere
+const SUNK_SIZE = (CORE_RADIUS * 0.97) / BAND_RADIUS;  // scale at which a strip hides inside the sphere
+
+// The hand holding the sphere. Each pose is a cut-out photo (colour JPEG + alpha mask PNG).
+// Visible lines from top to bottom bend these fingers. 'ring' has no photo yet, so it
+// shows the open hand until images/hand/hand-ring.jpg + hand-ring-mask.png are added.
+const FINGER_BY_LINE = ['index', 'middle', 'ring', 'pinky', 'thumb'];
+const HAND_POSES = ['open', 'index', 'middle', 'pinky', 'thumb'];
+const HAND = {
+    anchorX: 0.51,      // palm centre, as a fraction of the image width
+    anchorY: 0.435,     // ...and height
+    aspect: 934 / 750,  // image height / width
+    radiusToWidth: 0.32 // sphere radius as a fraction of the image width (bigger = smaller hand)
+};
 const PIECE_SPACING = 2.2; // room each piece takes around a ring, in piece widths (bigger = fewer, wider gaps)
 
 const stage = document.getElementById('film-stage');
@@ -235,6 +248,56 @@ function makeStripCanvas(cat, frames, slotPx, onChange) {
     return canvas;
 }
 
+/* ---------- The hand behind the sphere ---------- */
+
+function createHand(THREE, camera) {
+    const wrap = el('div', 'film-hand');
+    wrap.setAttribute('aria-hidden', 'true');
+    const imgs = {};
+    for (const pose of HAND_POSES) {
+        const img = el('img', 'film-hand-pose');
+        img.src = `images/hand/hand-${pose}.jpg`;
+        img.alt = '';
+        img.decoding = 'async';
+        const mask = `url(images/hand/hand-${pose}-mask.png)`;
+        img.style.webkitMaskImage = mask;
+        img.style.maskImage = mask;
+        wrap.append(img);
+        imgs[pose] = img;
+    }
+    imgs.open.classList.add('is-active');
+    stage.prepend(wrap);
+
+    let current = 'open';
+    let lastKey = '';
+
+    return {
+        setPose(pose) {
+            const next = imgs[pose] ? pose : 'open';
+            if (next === current) return;
+            imgs[current].classList.remove('is-active');
+            imgs[next].classList.add('is-active');
+            current = next;
+        },
+        // keep the palm behind the sphere's centre and scale the hand to the sphere's on-screen size
+        place(camZ) {
+            const w = stage.clientWidth;
+            const h = stage.clientHeight;
+            const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+            const r = BAND_RADIUS;
+            const radiusPx = (h / 2) * (r / Math.sqrt(camZ * camZ - r * r)) / t;
+            const width = radiusPx / HAND.radiusToWidth;
+            const left = w / 2 - HAND.anchorX * width;
+            const top = h / 2 - HAND.anchorY * width * HAND.aspect;
+            const key = `${left.toFixed(1)},${top.toFixed(1)},${width.toFixed(1)}`;
+            if (key === lastKey) return;
+            lastKey = key;
+            wrap.style.width = `${width}px`;
+            wrap.style.transform = `translate(${left}px, ${top}px)`;
+        },
+    };
+}
+
 /* ---------- 3D scene ---------- */
 
 function initSphere(THREE) {
@@ -247,6 +310,7 @@ function initSphere(THREE) {
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
+    const hand = createHand(THREE, camera);
 
     scene.add(new THREE.AmbientLight(0xffffff, 0.65));
     const keyLight = new THREE.DirectionalLight(0xfff1d6, 1.8);
@@ -290,7 +354,7 @@ function initSphere(THREE) {
         const slotPx = (circumference / (frames * repeat)) * pxPerUnit;
 
         // target = where the strip is heading; the mesh eases toward it every frame
-        const band = { cat, frames, repeat, slotPx, thetaMid, glow: 0, vel: 0, target: i * 0.7, opacity: 0 };
+        const band = { cat, frames, repeat, slotPx, thetaMid, glow: 0, vel: 0, target: i * 0.7, size: 1, shown: true };
         const stripCanvas = makeStripCanvas(cat, frames, slotPx, () => {
             if (band.texture) band.texture.needsUpdate = true;
         });
@@ -303,9 +367,7 @@ function initSphere(THREE) {
 
         const material = new THREE.MeshStandardMaterial({
             map: texture,
-            transparent: true,  // so strips can fade in and out
-            opacity: 0,
-            alphaTest: 0.02,    // sprocket holes stay see-through
+            alphaTest: 0.5,     // sprocket holes and gaps stay see-through
             side: THREE.DoubleSide,
             roughness: 0.6,
             metalness: 0.05,
@@ -334,7 +396,7 @@ function initSphere(THREE) {
         renderer.setSize(w, h);
         camera.aspect = w / h;
         const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-        const fit = 1.45;
+        const fit = 1.9;   // leaves room for the fingers around the sphere
         baseZ = Math.max(fit / t, fit / (t * camera.aspect)) + 0.4;
         camera.updateProjectionMatrix();
     }
@@ -364,7 +426,7 @@ function initSphere(THREE) {
         const r = canvas.getBoundingClientRect();
         pointer.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
         raycaster.setFromCamera(pointer, camera);
-        // skip strips that are faded out
+        // skip strips that have sunk into the sphere
         const hit = raycaster.intersectObjects(hitTargets, false)
             .find((h) => h.object === core || bands[h.object.userData.bandIndex].shown);
         if (!hit || hit.object === core) return null;
@@ -603,17 +665,22 @@ function initSphere(THREE) {
         camZ += (wantZ - camZ) * ease(4);
         camera.position.z = camZ;
 
-        // Only VISIBLE_LINES strips show: the ones nearest the front as you scroll up/down.
-        const centre = (Math.PI / 2 - tilt - THETA_MIN) / slot - 0.5; // strip index facing the camera
-        const first = THREE.MathUtils.clamp(Math.round(centre) - Math.floor(VISIBLE_LINES / 2), 0,
-            Math.max(0, bands.length - VISIBLE_LINES));
+        // Only VISIBLE_LINES strips stand out at full size: the ones nearest the front.
+        // The rest shrink down into the sphere, and grow back out as you scroll to them.
+        const half = (VISIBLE_LINES - 1) / 2;
+        const centre = THREE.MathUtils.clamp(
+            (Math.PI / 2 - tilt - THETA_MIN) / slot - 0.5,   // strip index facing the camera
+            half, Math.max(half, bands.length - 1 - half));
+        const first = Math.round(centre - half);              // top visible line
 
         for (const b of bands) {
             const i = b.cat.index;
-            b.shown = i >= first && i < first + VISIBLE_LINES;
-            b.opacity += ((b.shown ? 1 : 0) - b.opacity) * ease(8);
-            b.material.opacity = b.opacity;
-            b.mesh.visible = b.opacity > 0.02;
+            const away = Math.abs(i - centre);
+            const sink = THREE.MathUtils.smoothstep(away, half, half + 1);
+            const wantSize = 1 - sink * (1 - SUNK_SIZE);
+            b.size += (wantSize - b.size) * ease(10);
+            b.mesh.scale.setScalar(b.size);
+            b.shown = b.size > 0.97;
 
             const active = b === hoverBand || b.cat.index === focusIndex;
             b.glow += ((active ? 1 : 0) - b.glow) * ease(6);
@@ -627,6 +694,11 @@ function initSphere(THREE) {
             // ease toward the target so motion is smooth between pointer events
             b.mesh.rotation.y += (b.target - b.mesh.rotation.y) * ease(18);
         }
+
+        // the hand bends the finger that matches the line you're on (top line = pointer finger)
+        const poseBand = hoverBand || (focusIndex !== null ? bands[focusIndex] : null);
+        hand.setPose(poseBand && poseBand.shown ? FINGER_BY_LINE[poseBand.cat.index - first] : 'open');
+        hand.place(camZ);
 
         renderer.render(scene, camera);
     }
