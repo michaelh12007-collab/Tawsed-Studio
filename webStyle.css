@@ -6,10 +6,10 @@
 html {
   scroll-behavior: smooth;
 }
-film-selector{
+.film-selector {
   display: flex;
-  direction: column;
-
+  flex-direction: column;
+  gap: 8px;
 }
 
 body {
@@ -22,7 +22,8 @@ body {
 }
 
 img,
-svg {
+svg,
+canvas {
   max-width: 100%;
   height: auto;
 }
