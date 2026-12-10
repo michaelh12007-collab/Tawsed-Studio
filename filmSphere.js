@@ -4,8 +4,8 @@ import { filmCategories } from './films.js';
 
 const FRAME_H = 256;       // texture height of a strip (and width of a square piece)
 const MIN_FRAMES = 3;      // strips with fewer films are padded with "Coming soon"
-const CORE_RADIUS = 0.75;  // the purple sphere
-const BAND_RADIUS = 1.25;  // strips float this far out from the centre
+const CORE_RADIUS = 1.05;  // the purple sphere
+const BAND_RADIUS = 1.35;  // strips float this far out from the centre
 const PIECE_SPACING = 2.2; // room each piece takes around a ring, in piece widths (bigger = fewer, wider gaps)
 
 const stage = document.getElementById('film-stage');
@@ -261,8 +261,8 @@ function initSphere(THREE) {
     const core = new THREE.Mesh(
         new THREE.SphereGeometry(CORE_RADIUS, 64, 48),
         new THREE.MeshStandardMaterial({
-            color: 0x7b3fd1,
-            emissive: 0x2e0f5c,
+            color: 0x3d1670,
+            emissive: 0x14052a,
             roughness: 0.45,
             metalness: 0.1,
         }),
@@ -330,7 +330,7 @@ function initSphere(THREE) {
         renderer.setSize(w, h);
         camera.aspect = w / h;
         const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-        const fit = 1.5;
+        const fit = 1.6;
         baseZ = Math.max(fit / t, fit / (t * camera.aspect)) + 0.4;
         camera.updateProjectionMatrix();
     }
@@ -499,7 +499,7 @@ function initSphere(THREE) {
         tilt += (targetTilt - tilt) * ease(5);
         globe.rotation.x = tilt;
 
-        const wantZ = focusIndex !== null ? Math.min(baseZ, 2.7) : baseZ;
+        const wantZ = focusIndex !== null ? Math.min(baseZ, 2.9) : baseZ;
         camZ += (wantZ - camZ) * ease(4);
         camera.position.z = camZ;
 
