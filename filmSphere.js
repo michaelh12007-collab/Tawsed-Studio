@@ -5,7 +5,7 @@ import { filmCategories } from './films.js';
 const FRAME_W = 240;      // texture pixels per frame
 const FRAME_H = 256;      // texture height of a strip
 const MIN_FRAMES = 4;     // strips with fewer films are padded with "Coming soon"
-const BAND_RADIUS = 1.025;
+const BAND_RADIUS = 1.4;  // strips float this far out from the sphere (radius 1)
 
 const stage = document.getElementById('film-stage');
 const nav = document.getElementById('film-category-nav');
@@ -131,14 +131,6 @@ function showFilm(index, k) {
 
 /* ---------- Film strip textures ---------- */
 
-function seeded(seed) {
-    let s = seed >>> 0;
-    return () => {
-        s = (s * 1664525 + 1013904223) >>> 0;
-        return s / 4294967296;
-    };
-}
-
 function roundRectPath(ctx, x, y, w, h, r) {
     ctx.beginPath();
     ctx.moveTo(x + r, y);
@@ -158,72 +150,27 @@ function fitText(ctx, text, maxWidth) {
 
 function drawPicture(ctx, x, y, w, h, cat, k, img) {
     const film = cat.films[k];
-    const rand = seeded(cat.index * 977 + k * 131 + 7);
 
     ctx.save();
-    roundRectPath(ctx, x, y, w, h, 6);
+    roundRectPath(ctx, x, y, w, h, 8);
     ctx.clip();
 
     if (img) {
-        ctx.filter = 'sepia(0.55) contrast(1.08) brightness(0.92)';
         const s = Math.max(w / img.width, h / img.height);
         const dw = img.width * s;
         const dh = img.height * s;
         ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
-        ctx.filter = 'none';
     } else {
-        const g = ctx.createLinearGradient(x, y, x + w, y + h);
-        g.addColorStop(0, `hsl(${cat.hue}, 38%, ${film ? 36 : 24}%)`);
-        g.addColorStop(1, `hsl(${(cat.hue + 35) % 360}, 30%, ${film ? 14 : 10}%)`);
-        ctx.fillStyle = g;
+        // plain colour block per category; "Coming soon" frames are dimmer
+        ctx.fillStyle = `hsl(${cat.hue}, 45%, ${film ? 55 : 32}%)`;
         ctx.fillRect(x, y, w, h);
-        // a simple "scene": a glowing sun over a horizon, different in every frame
-        ctx.fillStyle = `hsla(${cat.hue}, 60%, 78%, 0.2)`;
-        ctx.beginPath();
-        ctx.arc(x + w * (0.25 + rand() * 0.5), y + h * (0.3 + rand() * 0.2), h * (0.12 + rand() * 0.1), 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
-        ctx.fillRect(x, y + h * (0.6 + rand() * 0.1), w, h);
+        ctx.fillStyle = film ? '#ffffff' : 'rgba(255, 255, 255, 0.75)';
+        ctx.font = `bold ${film ? 30 : 24}px Arial, Helvetica, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(fitText(ctx, film ? film.title : 'Coming soon', w - 24), x + w / 2, y + h / 2);
     }
-
-    // vignette
-    const v = ctx.createRadialGradient(x + w / 2, y + h / 2, h * 0.2, x + w / 2, y + h / 2, w * 0.75);
-    v.addColorStop(0, 'rgba(0, 0, 0, 0)');
-    v.addColorStop(1, 'rgba(0, 0, 0, 0.6)');
-    ctx.fillStyle = v;
-    ctx.fillRect(x, y, w, h);
-
-    // grain
-    for (let i = 0; i < 160; i++) {
-        ctx.fillStyle = rand() < 0.5 ? 'rgba(255, 240, 220, 0.08)' : 'rgba(0, 0, 0, 0.14)';
-        ctx.fillRect(x + rand() * w, y + rand() * h, 1.5, 1.5);
-    }
-
-    // scratches
-    ctx.strokeStyle = 'rgba(255, 240, 220, 0.14)';
-    ctx.lineWidth = 1;
-    for (let i = 0; i < 2; i++) {
-        const sx = x + rand() * w;
-        ctx.beginPath();
-        ctx.moveTo(sx, y);
-        ctx.lineTo(sx + (rand() - 0.5) * 8, y + h);
-        ctx.stroke();
-    }
-
-    // title bar
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
-    ctx.fillRect(x, y + h - 46, w, 46);
-    ctx.fillStyle = film ? '#f3e7cf' : 'rgba(243, 231, 207, 0.7)';
-    ctx.font = `italic ${film ? 26 : 22}px Georgia, serif`;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(fitText(ctx, film ? film.title : 'Coming soon', w - 20), x + 10, y + h - 23);
     ctx.restore();
-
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.7)';
-    ctx.lineWidth = 2;
-    roundRectPath(ctx, x, y, w, h, 6);
-    ctx.stroke();
 }
 
 function makeStripCanvas(cat, frames, onChange) {
@@ -237,40 +184,25 @@ function makeStripCanvas(cat, frames, onChange) {
         const W = canvas.width;
         ctx.clearRect(0, 0, W, FRAME_H);
 
-        // film base with a faint sheen along the edges
-        ctx.fillStyle = '#1d150f';
-        ctx.fillRect(0, 0, W, FRAME_H);
-        const sheen = ctx.createLinearGradient(0, 0, 0, FRAME_H);
-        sheen.addColorStop(0, 'rgba(255, 220, 170, 0.08)');
-        sheen.addColorStop(0.5, 'rgba(255, 220, 170, 0)');
-        sheen.addColorStop(1, 'rgba(255, 220, 170, 0.08)');
-        ctx.fillStyle = sheen;
+        // plain dark film base
+        ctx.fillStyle = '#15121c';
         ctx.fillRect(0, 0, W, FRAME_H);
 
         for (let k = 0; k < frames; k++) {
-            const x = k * FRAME_W;
-            drawPicture(ctx, x + 14, 44, FRAME_W - 28, FRAME_H - 88, cat, k, images[k]);
-
-            // edge print, like the markings on real film stock
-            ctx.font = 'bold 12px "Courier New", monospace';
-            ctx.fillStyle = 'rgba(232, 146, 58, 0.85)';
-            ctx.textAlign = 'left';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(`${cat.name.toUpperCase()} ▸ ${String(k + 1).padStart(2, '0')}`, x + 12, 35);
-            ctx.fillText('TAWSED 5$ FILM', x + 12, FRAME_H - 35);
+            drawPicture(ctx, k * FRAME_W + 16, 46, FRAME_W - 32, FRAME_H - 92, cat, k, images[k]);
         }
 
         // punch sprocket holes all the way through (transparent)
         ctx.globalCompositeOperation = 'destination-out';
-        const holesPerFrame = 4;
+        const holesPerFrame = 3;
         const gap = FRAME_W / holesPerFrame;
-        const hw = 24;
-        const hh = 16;
+        const hw = 30;
+        const hh = 18;
         for (let h = 0; h < frames * holesPerFrame; h++) {
             const hx = h * gap + (gap - hw) / 2;
-            roundRectPath(ctx, hx, 9, hw, hh, 4);
+            roundRectPath(ctx, hx, 12, hw, hh, 5);
             ctx.fill();
-            roundRectPath(ctx, hx, FRAME_H - 9 - hh, hw, hh, 4);
+            roundRectPath(ctx, hx, FRAME_H - 12 - hh, hw, hh, 5);
             ctx.fill();
         }
         ctx.globalCompositeOperation = 'source-over';
@@ -309,7 +241,7 @@ function initSphere(THREE) {
     const keyLight = new THREE.DirectionalLight(0xfff1d6, 1.8);
     keyLight.position.set(3, 2, 4);
     scene.add(keyLight);
-    const rimLight = new THREE.DirectionalLight(0x7f9cff, 0.8);
+    const rimLight = new THREE.DirectionalLight(0xc89bff, 1.2);
     rimLight.position.set(-4, -1, -3);
     scene.add(rimLight);
 
@@ -318,19 +250,20 @@ function initSphere(THREE) {
 
     const core = new THREE.Mesh(
         new THREE.SphereGeometry(1, 64, 48),
-        new THREE.MeshStandardMaterial({ color: 0x15100c, roughness: 0.85, metalness: 0.15 }),
+        new THREE.MeshStandardMaterial({
+            color: 0x7b3fd1,
+            emissive: 0x2e0f5c,
+            roughness: 0.45,
+            metalness: 0.1,
+        }),
     );
     globe.add(core);
-    globe.add(new THREE.Mesh(
-        new THREE.SphereGeometry(1.005, 36, 18),
-        new THREE.MeshBasicMaterial({ color: 0xd9b37a, wireframe: true, transparent: true, opacity: 0.07 }),
-    ));
 
     // Lay the strips out as latitude bands between the poles.
     const THETA_MIN = 0.16 * Math.PI;
     const THETA_MAX = 0.84 * Math.PI;
     const slot = (THETA_MAX - THETA_MIN) / categories.length;
-    const bandLen = Math.min(slot * 0.82, 0.1 * Math.PI);
+    const bandLen = Math.min(slot * 0.62, 0.08 * Math.PI);
     const frameArc = BAND_RADIUS * bandLen * (FRAME_W / FRAME_H);
     const anisotropy = renderer.capabilities.getMaxAnisotropy();
     const motionScale = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.15 : 1;
@@ -356,7 +289,8 @@ function initSphere(THREE) {
         const material = new THREE.MeshStandardMaterial({
             map: texture,
             alphaTest: 0.5,
-            roughness: 0.5,
+            side: THREE.DoubleSide,
+            roughness: 0.6,
             metalness: 0.05,
             emissive: new THREE.Color(0xffd9a0),
             emissiveMap: texture,
@@ -376,6 +310,7 @@ function initSphere(THREE) {
             mesh,
             dir: i % 2 === 0 ? 1 : -1,
             speed: 0.07 + (i % 3) * 0.025,
+            phase: i * 1.3,
         });
     });
 
@@ -389,7 +324,7 @@ function initSphere(THREE) {
         renderer.setSize(w, h);
         camera.aspect = w / h;
         const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-        const fit = 1.18;
+        const fit = 1.5;
         baseZ = Math.max(fit / t, fit / (t * camera.aspect)) + 0.4;
         camera.updateProjectionMatrix();
     }
@@ -524,7 +459,8 @@ function initSphere(THREE) {
         tilt += (targetTilt - tilt) * ease(5);
         globe.rotation.x = tilt;
 
-        const wantZ = focusIndex !== null ? Math.min(baseZ, 2.25) : baseZ;
+        const wantZ = focusIndex !== null ? Math.min(baseZ, 3) : baseZ;
+        const t = clock.elapsedTime;
         camZ += (wantZ - camZ) * ease(4);
         camera.position.z = camZ;
 
@@ -532,6 +468,10 @@ function initSphere(THREE) {
             const active = b === hoverBand || b.cat.index === focusIndex;
             b.pause += ((active ? 1 : 0) - b.pause) * ease(6);
             b.mesh.rotation.y += b.dir * b.speed * motionScale * (1 - b.pause) * dt;
+            // gentle hover: each strip bobs and sways on its own rhythm
+            const float = motionScale * (1 - b.pause);
+            b.mesh.position.y = Math.sin(t * 0.9 + b.phase) * 0.035 * float;
+            b.mesh.rotation.z = Math.sin(t * 0.6 + b.phase) * 0.03 * float;
             b.material.emissiveIntensity = b.pause * 0.3;
         }
 

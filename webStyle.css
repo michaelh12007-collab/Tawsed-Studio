@@ -52,7 +52,7 @@ select {
   height: clamp(360px, 72vh, 680px);
   border-radius: 12px;
   overflow: hidden;
-  background: radial-gradient(ellipse at 50% 45%, #2b2119 0%, #0e0b09 70%);
+  background: radial-gradient(ellipse at 50% 45%, #2a1a40 0%, #0e0b09 70%);
   cursor: grab;
   touch-action: pan-y;
   user-select: none;
