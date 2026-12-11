@@ -6,11 +6,6 @@
 html {
   scroll-behavior: smooth;
 }
-.film-selector {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
 
 body {
   margin: 0;
@@ -33,4 +28,255 @@ input,
 textarea,
 select {
   font: inherit;
+}
+
+/* 5 Dollar Films: film-strip sphere */
+#film-section {
+  --film-ink: #efe6d6;
+  --film-gold: #d9b37a;
+  --film-line: rgba(217, 179, 122, 0.3);
+  background: #0e0b09;
+  color: var(--film-ink);
+  padding: 32px 16px 40px;
+}
+
+#film-section h2 {
+  margin: 0 0 16px;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(1.6rem, 4vw, 2.4rem);
+  letter-spacing: 0.04em;
+}
+
+.film-stage {
+  position: relative;
+  height: clamp(340px, 60vh, 560px);
+  border-radius: 12px;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 45%, #2a1a40 0%, #0e0b09 70%);
+  cursor: grab;
+  touch-action: none; /* swipes in every direction scroll the sphere, not the page */
+  user-select: none;
+}
+
+.film-stage.is-pointing {
+  cursor: pointer;
+}
+
+.film-stage.is-dragging {
+  cursor: grabbing;
+}
+
+.film-stage canvas {
+  display: block;
+  max-width: none;
+}
+
+.film-stage--fallback {
+  display: grid;
+  place-items: center;
+  height: 160px;
+  cursor: default;
+}
+
+.film-stage-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 32px);
+  margin: 0;
+  text-align: center;
+  font-size: 0.8rem;
+  color: rgba(239, 230, 214, 0.55);
+  pointer-events: none;
+  transition: opacity 0.4s;
+}
+
+.film-stage--fallback .film-stage-hint {
+  position: static;
+  transform: none;
+}
+
+.film-stage-hint.is-hidden {
+  opacity: 0;
+}
+
+.film-tooltip {
+  position: absolute;
+  z-index: 1;
+  transform: translate(14px, 14px);
+  padding: 6px 10px;
+  border: 1px solid var(--film-line);
+  border-radius: 6px;
+  background: rgba(14, 11, 9, 0.92);
+  font-size: 0.85rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.film-tooltip.flip {
+  transform: translate(calc(-100% - 14px), 14px);
+}
+
+.film-tooltip small {
+  display: block;
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--film-gold);
+}
+
+.film-category-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0;
+}
+
+.film-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border: 1px solid var(--film-line);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.film-chip::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--chip-color);
+}
+
+.film-chip:hover,
+.film-chip[aria-pressed="true"] {
+  border-color: var(--film-gold);
+  background: rgba(217, 179, 122, 0.14);
+}
+
+.film-chip:focus-visible,
+.film-list-item:focus-visible,
+.film-back:focus-visible,
+.film-watch:focus-visible {
+  outline: 2px solid var(--film-gold);
+  outline-offset: 2px;
+}
+
+.film-details {
+  min-height: 3em;
+  padding-top: 16px;
+  border-top: 1px solid var(--film-line);
+}
+
+.film-details h3 {
+  margin: 0 0 4px;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1.4rem;
+}
+
+.film-details-empty,
+.film-meta {
+  margin: 0 0 8px;
+  color: rgba(239, 230, 214, 0.6);
+}
+
+.film-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.film-list-item,
+.film-back {
+  padding: 6px 12px;
+  border: 1px solid var(--film-line);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.film-list-item:hover,
+.film-back:hover {
+  border-color: var(--film-gold);
+}
+
+.film-back {
+  margin-bottom: 12px;
+  font-size: 0.85rem;
+}
+
+.film-thumb {
+  display: block;
+  width: 100%;
+  max-width: 360px;
+  margin-bottom: 12px;
+  border-radius: 6px;
+  filter: sepia(0.35);
+}
+
+.film-watch {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 8px 18px;
+  border-radius: 6px;
+  background: var(--film-gold);
+  color: #1a120b;
+  font-weight: bold;
+  text-decoration: none;
+}
+
+/* The hand holding the film sphere: the whole hand behind the 3D canvas, the fingers in front of it */
+.film-stage canvas {
+  position: relative;
+  z-index: 1;
+}
+
+.film-tooltip,
+.film-stage-hint {
+  z-index: 3;
+}
+
+.film-hand {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  aspect-ratio: 750 / 933;
+  pointer-events: none;
+}
+
+.film-hand--front {
+  z-index: 2;
+}
+
+.film-hand-pose {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  opacity: 0;
+  transition: opacity 0.08s ease;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+
+.film-hand-pose.is-active {
+  opacity: 1;
+}
+
+.film-stage--fallback .film-hand {
+  display: none;
 }
