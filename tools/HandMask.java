@@ -36,7 +36,7 @@ public class HandMask {
         }
 
         // shift into the common frame, then find the union bounding box
-        int[][] alpha = new int[n][];
+        int[][] alpha = new int[n][], fing = new int[n][];
         BufferedImage[] shifted = new BufferedImage[n];
         int x0 = W, y0 = H, x1 = 0, y1 = 0;
         for (int i = 0; i < n; i++) {
@@ -53,6 +53,7 @@ public class HandMask {
                 }
             }
             alpha[i] = feather(m);
+            fing[i] = fingers(m, alpha[i]);
         }
         x0 = Math.max(0, x0 - 4); y0 = Math.max(0, y0 - 4); x1 = Math.min(W - 1, x1 + 4); y1 = Math.min(H - 1, y1 + 4);
         int cw = x1 - x0 + 1, ch = y1 - y0 + 1;
@@ -64,16 +65,19 @@ public class HandMask {
             BufferedImage o = new BufferedImage(cw, ch, BufferedImage.TYPE_INT_ARGB);
             BufferedImage colour = new BufferedImage(cw, ch, BufferedImage.TYPE_INT_RGB);
             BufferedImage maskImg = new BufferedImage(cw, ch, BufferedImage.TYPE_INT_ARGB);
+            BufferedImage fingImg = new BufferedImage(cw, ch, BufferedImage.TYPE_INT_ARGB);
             for (int y = 0; y < ch; y++) for (int x = 0; x < cw; x++) {
                 int p = (y + y0) * W + (x + x0);
                 int rgb = shifted[i].getRGB(x + x0, y + y0) & 0xFFFFFF;
                 o.setRGB(x, y, (alpha[i][p] << 24) | rgb);
                 colour.setRGB(x, y, rgb);
                 maskImg.setRGB(x, y, alpha[i][p] << 24);   // black, alpha = hand
+                fingImg.setRGB(x, y, fing[i][p] << 24);
             }
             // small files for the web: a JPEG for colour + a PNG alpha mask (CSS mask-image)
             writeJpeg(colour, new File(out, "hand-" + (i + 1) + ".jpg"), 0.82f);
             ImageIO.write(maskImg, "png", new File(out, "hand-" + (i + 1) + "-mask.png"));
+            ImageIO.write(fingImg, "png", new File(out, "hand-" + (i + 1) + "-fingers.png"));
             // preview on magenta so mask mistakes stand out
             BufferedImage pv = new BufferedImage(cw, ch, BufferedImage.TYPE_INT_RGB);
             Graphics2D pg = pv.createGraphics();
@@ -134,11 +138,68 @@ public class HandMask {
         }
         m = erode(dilate(m, 5), 5);   // close nicks in fingertips, creases, highlights
         m = largest(m);
+        m = growIntoShadow(im, m, 40);
+        m = erode(dilate(m, 3), 3);
         m = fillHoles(m);
         fillForearm(m, (int) (H * 0.55), 150);
         m = dilate(erode(m, 4), 4);   // open: drop stray slivers on the edge
         m = largest(m);
         return m;
+    }
+
+    // Skin in deep shadow (the right side of the hand) is dark but still strongly
+    // saturated, unlike the dull wall behind it. Grow the mask into such pixels,
+    // at most `maxDist` px away from the confidently detected hand.
+    static boolean[] growIntoShadow(BufferedImage im, boolean[] m, int maxDist) {
+        boolean[] o = m.clone();
+        int[] dist = new int[W * H];
+        java.util.Arrays.fill(dist, -1);
+        ArrayDeque<Integer> q = new ArrayDeque<>();
+        for (int i = 0; i < m.length; i++) if (m[i]) { dist[i] = 0; q.add(i); }
+        float[] hsv = new float[3];
+        while (!q.isEmpty()) {
+            int p = q.poll();
+            if (dist[p] >= maxDist) continue;
+            int x = p % W, y = p / W;
+            int[] nb = {x > 0 ? p - 1 : -1, x < W - 1 ? p + 1 : -1, y > 0 ? p - W : -1, y < H - 1 ? p + W : -1};
+            for (int k : nb) {
+                if (k < 0 || dist[k] >= 0) continue;
+                if (k % W < W * 0.55f || k / W < H * 0.35f) continue;   // only the shaded right side
+                int c = im.getRGB(k % W, k / W);
+                Color.RGBtoHSB((c >> 16) & 255, (c >> 8) & 255, c & 255, hsv);
+                float h = hsv[0] * 360;
+                boolean shadowSkin = (h <= 40 || h >= 345) && hsv[1] >= 0.65f && hsv[2] >= 0.14f;
+                if (!shadowSkin) continue;
+                dist[k] = dist[p] + 1;
+                o[k] = true;
+                q.add(k);
+            }
+        }
+        return o;
+    }
+
+    // Fingers only (hand minus palm/wrist), faded in from the knuckles. Used for a copy of
+    // the hand drawn in front of the sphere, so the fingers wrap over it.
+    static int[] fingers(boolean[] m, int[] handAlpha) {
+        boolean[] palm = dilate(erode(m, 34), 34);   // too thick to be a finger
+        int[] dist = new int[W * H];
+        java.util.Arrays.fill(dist, -1);
+        ArrayDeque<Integer> q = new ArrayDeque<>();
+        for (int i = 0; i < palm.length; i++) if (palm[i]) { dist[i] = 0; q.add(i); }
+        while (!q.isEmpty()) {
+            int p = q.poll();
+            if (dist[p] >= 60) continue;
+            int x = p % W, y = p / W;
+            int[] nb = {x > 0 ? p - 1 : -1, x < W - 1 ? p + 1 : -1, y > 0 ? p - W : -1, y < H - 1 ? p + W : -1};
+            for (int k : nb) if (k >= 0 && dist[k] < 0) { dist[k] = dist[p] + 1; q.add(k); }
+        }
+        int[] o = new int[W * H];
+        for (int i = 0; i < o.length; i++) {
+            int d = dist[i] < 0 ? 60 : dist[i];
+            float t = Math.min(1f, Math.max(0f, (d - 8) / 30f));  // fade in over the knuckle
+            o[i] = Math.round(handAlpha[i] * t * t * (3 - 2 * t));
+        }
+        return o;
     }
 
     // The shadowed side of the wrist/forearm is too dark to detect, which leaves a dent
@@ -275,7 +336,7 @@ public class HandMask {
             v *= 1f - t * t * (3 - 2 * t);
             // ...and toward the right edge, where the photo cuts the arm off
             if (i / W > H * 0.5f) {
-                float e = Math.min(1f, Math.max(0f, ((i % W) - W * 0.8f) / (W * 0.19f)));
+                float e = Math.min(1f, Math.max(0f, ((i % W) - W * 0.9f) / (W * 0.1f)));
                 v *= 1f - e * e * (3 - 2 * e);
             }
             o[i] = Math.round(v * 255);

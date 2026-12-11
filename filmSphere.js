@@ -4,8 +4,8 @@ import { filmCategories } from './films.js';
 
 const FRAME_H = 256;       // texture height of a strip (and width of a square piece)
 const MIN_FRAMES = 3;      // strips with fewer films are padded with "Coming soon"
-const CORE_RADIUS = 1.05;  // the purple sphere
-const BAND_RADIUS = 1.17;  // strips float this far out from the centre
+const CORE_RADIUS = 0.9;   // the purple sphere (sized to sit in the palm)
+const BAND_RADIUS = 1.12;  // strips float this far out from the centre
 const VISIBLE_LINES = 5;   // how many strips stand out at once; the rest shrink into the sphere
 const SUNK_SIZE = (CORE_RADIUS * 0.97) / BAND_RADIUS;  // scale at which a strip hides inside the sphere
 
@@ -15,11 +15,13 @@ const SUNK_SIZE = (CORE_RADIUS * 0.97) / BAND_RADIUS;  // scale at which a strip
 const FINGER_BY_LINE = ['index', 'middle', 'ring', 'pinky', 'thumb'];
 const HAND_POSES = ['open', 'index', 'middle', 'pinky', 'thumb'];
 const HAND = {
-    anchorX: 0.51,      // palm centre, as a fraction of the image width
-    anchorY: 0.435,     // ...and height
-    aspect: 934 / 750,  // image height / width
-    radiusToWidth: 0.32 // sphere radius as a fraction of the image width (bigger = smaller hand)
+    anchorX: 0.55,      // palm centre, as a fraction of the image width
+    anchorY: 0.5,       // ...and height
+    aspect: 933 / 750,  // image height / width
+    radiusToWidth: 0.22 // purple sphere radius as a fraction of the image width (bigger = smaller hand)
 };
+// The sphere sits this far below the middle of the stage (scene units) so the fingers fit above it.
+const SPHERE_DROP = 0.46;
 const PIECE_SPACING = 2.2; // room each piece takes around a ring, in piece widths (bigger = fewer, wider gaps)
 
 const stage = document.getElementById('film-stage');
@@ -250,50 +252,64 @@ function makeStripCanvas(cat, frames, slotPx, onChange) {
 
 /* ---------- The hand behind the sphere ---------- */
 
+// Two copies of the hand: the whole hand behind the 3D canvas (the palm the sphere sits in),
+// and just the fingers in front of it, so the fingers wrap over the sphere.
 function createHand(THREE, camera) {
-    const wrap = el('div', 'film-hand');
-    wrap.setAttribute('aria-hidden', 'true');
-    const imgs = {};
-    for (const pose of HAND_POSES) {
-        const img = el('img', 'film-hand-pose');
-        img.src = `images/hand/hand-${pose}.jpg`;
-        img.alt = '';
-        img.decoding = 'async';
-        const mask = `url(images/hand/hand-${pose}-mask.png)`;
-        img.style.webkitMaskImage = mask;
-        img.style.maskImage = mask;
-        wrap.append(img);
-        imgs[pose] = img;
-    }
-    imgs.open.classList.add('is-active');
-    stage.prepend(wrap);
+    const layers = [
+        { cls: 'film-hand film-hand--back', mask: (pose) => `images/hand/hand-${pose}-mask.png` },
+        { cls: 'film-hand film-hand--front', mask: (pose) => `images/hand/hand-${pose}-fingers.png` },
+    ].map(({ cls, mask }) => {
+        const wrap = el('div', cls);
+        wrap.setAttribute('aria-hidden', 'true');
+        const imgs = {};
+        for (const pose of HAND_POSES) {
+            const img = el('img', 'film-hand-pose');
+            img.src = `images/hand/hand-${pose}.jpg`;
+            img.alt = '';
+            img.decoding = 'async';
+            img.style.webkitMaskImage = `url(${mask(pose)})`;
+            img.style.maskImage = `url(${mask(pose)})`;
+            wrap.append(img);
+            imgs[pose] = img;
+        }
+        imgs.open.classList.add('is-active');
+        return { wrap, imgs };
+    });
+    stage.prepend(layers[0].wrap);                  // behind the canvas
+    stage.querySelector('canvas').after(layers[1].wrap); // in front of it
 
     let current = 'open';
     let lastKey = '';
 
     return {
         setPose(pose) {
-            const next = imgs[pose] ? pose : 'open';
+            const next = HAND_POSES.includes(pose) ? pose : 'open';
             if (next === current) return;
-            imgs[current].classList.remove('is-active');
-            imgs[next].classList.add('is-active');
+            for (const { imgs } of layers) {
+                imgs[current].classList.remove('is-active');
+                imgs[next].classList.add('is-active');
+            }
             current = next;
         },
-        // keep the palm behind the sphere's centre and scale the hand to the sphere's on-screen size
+        // keep the palm under the sphere's centre and scale the hand to the sphere's on-screen size
         place(camZ) {
             const w = stage.clientWidth;
             const h = stage.clientHeight;
             const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-            const r = BAND_RADIUS;
+            const pxPerUnit = (h / 2) / (camZ * t);      // at the sphere's distance
+            const r = CORE_RADIUS;
             const radiusPx = (h / 2) * (r / Math.sqrt(camZ * camZ - r * r)) / t;
             const width = radiusPx / HAND.radiusToWidth;
+            const cy = h / 2 + camera.position.y * pxPerUnit;   // sphere centre on screen
             const left = w / 2 - HAND.anchorX * width;
-            const top = h / 2 - HAND.anchorY * width * HAND.aspect;
+            const top = cy - HAND.anchorY * width * HAND.aspect;
             const key = `${left.toFixed(1)},${top.toFixed(1)},${width.toFixed(1)}`;
             if (key === lastKey) return;
             lastKey = key;
-            wrap.style.width = `${width}px`;
-            wrap.style.transform = `translate(${left}px, ${top}px)`;
+            for (const { wrap } of layers) {
+                wrap.style.width = `${width}px`;
+                wrap.style.transform = `translate(${left}px, ${top}px)`;
+            }
         },
     };
 }
@@ -335,10 +351,10 @@ function initSphere(THREE) {
     globe.add(core);
 
     // Lay the strips out as latitude bands between the poles.
-    const THETA_MIN = 0.1 * Math.PI;
-    const THETA_MAX = 0.9 * Math.PI;
+    const THETA_MIN = 0.03 * Math.PI;
+    const THETA_MAX = 0.97 * Math.PI;
     const slot = (THETA_MAX - THETA_MIN) / categories.length;
-    const bandLen = Math.min(slot * 0.92, 0.12 * Math.PI);
+    const bandLen = Math.min(slot * 0.97, 0.12 * Math.PI);
     const bandHeight = BAND_RADIUS * bandLen;   // a square piece is this wide too
     const pxPerUnit = FRAME_H / bandHeight;
     const anisotropy = renderer.capabilities.getMaxAnisotropy();
@@ -396,7 +412,7 @@ function initSphere(THREE) {
         renderer.setSize(w, h);
         camera.aspect = w / h;
         const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-        const fit = 1.9;   // leaves room for the fingers around the sphere
+        const fit = 2.05;  // leaves room for the fingers around the sphere
         baseZ = Math.max(fit / t, fit / (t * camera.aspect)) + 0.4;
         camera.updateProjectionMatrix();
     }
@@ -661,9 +677,10 @@ function initSphere(THREE) {
         tilt += (targetTilt - tilt) * ease(10);
         globe.rotation.x = tilt;
 
-        const wantZ = focusIndex !== null ? Math.min(baseZ, 2.7) : baseZ;
+        const wantZ = focusIndex !== null ? baseZ * 0.8 : baseZ;
         camZ += (wantZ - camZ) * ease(4);
         camera.position.z = camZ;
+        camera.position.y = SPHERE_DROP * (camZ / baseZ);   // keeps the sphere at the same spot while zooming
 
         // Only VISIBLE_LINES strips stand out at full size: the ones nearest the front.
         // The rest shrink down into the sphere, and grow back out as you scroll to them.

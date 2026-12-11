@@ -235,7 +235,7 @@ select {
   text-decoration: none;
 }
 
-/* The hand holding the film sphere (sits behind the 3D canvas) */
+/* The hand holding the film sphere: the whole hand behind the 3D canvas, the fingers in front of it */
 .film-stage canvas {
   position: relative;
   z-index: 1;
@@ -243,7 +243,7 @@ select {
 
 .film-tooltip,
 .film-stage-hint {
-  z-index: 2;
+  z-index: 3;
 }
 
 .film-hand {
@@ -251,8 +251,12 @@ select {
   top: 0;
   left: 0;
   z-index: 0;
-  aspect-ratio: 750 / 934;
+  aspect-ratio: 750 / 933;
   pointer-events: none;
+}
+
+.film-hand--front {
+  z-index: 2;
 }
 
 .film-hand-pose {
