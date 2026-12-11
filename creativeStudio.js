@@ -1,5 +1,5 @@
 const creativeBoard = document.getElementById('creative-board'); 
-const ctx = myCanvas.getContext("2d");
+const ctx = creativeBoard.getContext("2d");
 const postNoteButton = document.getElementById('postNote');
 
 function createPostItNote() {
