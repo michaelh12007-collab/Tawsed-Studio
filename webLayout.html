@@ -5,6 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Tawsed Studio</title>
     <link rel="stylesheet" href="webStyle.css">
+    <script type="importmap">
+        { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+    </script>
 </head>
 <body>
     <header>
@@ -13,24 +16,23 @@
         <hr>
     </header>
 
-    <section>
+    <section id="creative-studio" class="studio">
         <h2>Creative Studio</h2>
-        <div>
-            <canvas id="creative-board" width="500" height="400" style="border:1px solid black;"></canvas>
-            
-            
-        </div>
-        <div>
-            <button id="postNote" type="button">Post it Note</button>
-            <button id="notes">Notes</button>
-            <button id="projects">Projects</button>
-            <button id="titles">Titles</button>
-            <button id="timeline">Timeline</button>
-            <button id="ideaList">Idea List</button>
-            <button id="calendar">Calendar</button>
-            <button id="portfolio">Portfolio</button>
-            <button id="contacts">Contacts</button>
-            <button id="polariod">Import work</button>
+        <div class="studio-room" id="studio-room">
+            <div class="studio-board">
+                <div class="studio-cork" id="studio-cork" aria-label="Pinboard">
+                    <p class="studio-empty">Pick something from the desk below to pin it here.</p>
+                </div>
+            </div>
+            <div class="studio-desk">
+                <div class="studio-tools" id="studio-tools" role="toolbar" aria-label="Add to the board"></div>
+                <div class="studio-bins">
+                    <button class="studio-bin" id="studio-toss" type="button" title="Toss: drag something here to delete it"><span class="studio-bin-art" data-art="toss"></span><span>Toss</span></button>
+                    <button class="studio-bin" id="studio-archive" type="button" title="Archive: drag something here to put it away, click to see the box" aria-expanded="false"><span class="studio-bin-art" data-art="archive"></span><span>Archive <b id="studio-archive-count">0</b></span></button>
+                </div>
+            </div>
+            <div class="studio-archive-list" id="studio-archive-list" hidden></div>
+            <div class="studio-toast" id="studio-toast" role="status" hidden></div>
         </div>
     </section>
 
@@ -53,69 +55,18 @@
     </section>
 
     <section id="film-section">
-        <h2> 5 Dollar Films</h2>
-        <iframe
-            src="https://my.spline.design/untitled-ygCBBHrx6u8kUj5lttYpA89k/"
-            title="3D film sphere"
-            style="display: block; width: 100%; height: 420px; border: 0;"
-            allowfullscreen>
-        </iframe>
-        <div>
-            <h3>Commercials</h3>
-
-            <hr>
-            <div class="film-selector">
-                <img src="images/film1.jpg" alt="Film 1" width="200" height="100">
-                <img src="images/film2.jpg" alt="Film 2" width="200" height="100">
-                <img src="images/film3.jpg" alt="Film 3" width="200" height="100">
-            
-                <canvas width="1215" height="100" style="border:1px solid black;"></canvas>
-            </div>
-            <hr>
-
-            <h3>Trailers</h3>
-            <hr>
-            
-            <hr>
-            
-            <div class="film-categories" hidden>
-            <h3>Music Videos</h3>
-            <hr>
-            
-            <hr>
-            <h3> Animated Series</h3>
-            <hr>
-            
-            <hr>
-            <h3>Animated Shorts</h3>
-            <hr>
-            
-            <hr>
-            <h3>Live Series</h3>
-            <hr>
-            
-            <hr>
-            <h3>Live Shorts</h3>
-            <hr>
-            
-            <hr>
-            <h3>Tutorials</h3>
-            <hr>
-            
-            <hr>
-            <h3> Skate Videos</h3>
-            <hr>
-            
-            <hr>
-            </div>
-            
-
-
+        <h2>5 Dollar Films</h2>
+        <div class="film-stage" id="film-stage" role="img" aria-label="A 3D sphere wrapped in old film strips, one strip per film category. Drag a strip to scroll it, drag the sphere to turn it, and click a frame to see the film.">
+            <div class="film-tooltip" hidden></div>
+            <p class="film-stage-hint">Drag or scroll any direction · Click a frame</p>
         </div>
+        <div class="film-category-nav" id="film-category-nav" aria-label="Film categories"></div>
+        <div class="film-details" id="film-details" aria-live="polite"></div>
     </section>
     <link rel ="webStyle.cc">
-    <script src="creativeStudio.js"></script>
+    <script type="module" src="creativeStudio.js"></script>
     <script src="shop.js"></script>
+    <script type="module" src="filmSphere.js"></script>
 </body>
 
 </html>
