@@ -204,6 +204,20 @@ const ART = {
         '....kkkk....',
         '............',
     ],
+    string: [
+        '............',
+        '.kk.........',
+        'kRRk........',
+        'kRRk........',
+        '.kRk........',
+        '..kRk.....kk',
+        '...kRk...kRRk',
+        '....kRRRRkRRk',
+        '.....kkkk.kk.',
+        '............',
+        '............',
+        '............',
+    ].map((r) => r.slice(0, 12)),
     toss: [
         '..kkkkkkkkkkkk..',
         '.kssssssssssssk.',
@@ -280,7 +294,8 @@ function field(item, key, { multiline = false, placeholder = '', cls = '' } = {}
 const TYPES = {
     title: {
         label: 'Title', art: 'title', width: 15,
-        build: (item) => [field(item, 'text', { placeholder: 'Project title' })],
+        // a title is also a project: tie pins to it with string, then pack them all into it
+        build: (item) => [field(item, 'text', { placeholder: 'Project title' }), h('div', { class: 'pin-project' })],
     },
     green: {
         label: 'Green note', art: 'green', width: 14,
@@ -500,16 +515,23 @@ const TYPES = {
 
 /* ---------- State ---------- */
 
-let items = load();
+// items: every pin (on the board, archived, or packed inside a project title)
+// links: strings tied between two pins, { a: id, b: id }
+let { items, links } = load();
 let topZ = items.reduce((m, it) => Math.max(m, it.z || 0), 0);
 let saveTimer = 0;
 
 function load() {
     try {
         const raw = JSON.parse(localStorage.getItem(STORE_KEY));
-        if (Array.isArray(raw)) return raw.filter((it) => TYPES[it.type]);
+        if (Array.isArray(raw)) return { items: raw.filter((it) => TYPES[it.type]), links: [] };   // older saves
+        if (raw && Array.isArray(raw.items)) {
+            const kept = raw.items.filter((it) => TYPES[it.type]);
+            const ids = new Set(kept.map((it) => it.id));
+            return { items: kept, links: (raw.links || []).filter((l) => ids.has(l.a) && ids.has(l.b)) };
+        }
     } catch { /* nothing saved yet */ }
-    return [];
+    return { items: [], links: [] };
 }
 
 function save() {
@@ -520,7 +542,7 @@ function save() {
             ...it, data: { ...it.data, files: it.data.files.filter((f) => !f.temporary) },
         });
         try {
-            localStorage.setItem(STORE_KEY, JSON.stringify(keep));
+            localStorage.setItem(STORE_KEY, JSON.stringify({ items: keep, links }));
         } catch {
             say('The board is too full to save in this browser. Remove some pictures.');
         }
@@ -577,6 +599,8 @@ function renderItem(item) {
     node.style.width = `${t.width}%`;
     place(node, item);
     cork.append(node);
+    if (item.type === 'title') refreshProjects();
+    scheduleLinks();
     return node;
 }
 
@@ -585,7 +609,11 @@ function place(node, item) {
     node.style.top = `${item.y}%`;
     node.style.zIndex = item.z;
     node.style.setProperty('--tilt', `${item.tilt || 0}deg`);
+    scheduleLinks();
 }
+
+const nodeOf = (item) => cork.querySelector(`[data-id="${item.id}"]`);
+const onBoard = (item) => !item.archived && !item.packedIn;
 
 // keep stacking numbers small so pins never climb above the hands
 function restack() {
@@ -600,13 +628,15 @@ function restack() {
 function updateBoard() {
     const archived = items.filter((it) => it.archived);
     archiveCount.textContent = archived.length;
-    cork.classList.toggle('is-empty', items.length === archived.length);
+    cork.classList.toggle('is-empty', !items.some(onBoard));
     if (!archiveList.hidden) renderArchive();
+    refreshProjects();
+    scheduleLinks();
 }
 
 function removeItem(item) {
     items = items.filter((it) => it !== item);
-    cork.querySelector(`[data-id="${item.id}"]`)?.remove();
+    nodeOf(item)?.remove();
     save();
     updateBoard();
 }
@@ -621,7 +651,13 @@ let drag = null;
 
 cork.addEventListener('pointerdown', (e) => {
     const node = e.target.closest('.pin');
-    if (!node || e.button !== 0 || e.target.closest(INTERACTIVE)) return;
+    if (!node || e.button !== 0) return;
+    if (connecting) {   // String tool is on: clicks pick pins to tie together
+        e.preventDefault();
+        pickForString(items.find((it) => it.id === node.dataset.id));
+        return;
+    }
+    if (e.target.closest(INTERACTIVE)) return;
     const text = e.target.closest(TEXT);
     if (text && document.activeElement === text) return;   // already typing: select text instead
     const item = items.find((it) => it.id === node.dataset.id);
@@ -705,13 +741,18 @@ function over(el, e) {
 }
 
 function toss(item) {
+    // tossing a packed project title puts its pins back on the board first, so nothing is lost
+    if (item.type === 'title') unpackProject(item, { animate: false });
     const index = items.indexOf(item);
+    const cut = links.filter((l) => l.a === item.id || l.b === item.id);
+    links = links.filter((l) => !cut.includes(l));
     removeItem(item);
     say(`${TYPES[item.type].label} tossed.`, {
         label: 'Undo',
         run() {
             items.splice(index, 0, item);
-            if (!item.archived) renderItem(item);
+            links.push(...cut);
+            if (onBoard(item)) renderItem(item);
             save();
             updateBoard();
         },
@@ -770,6 +811,224 @@ function renderArchive() {
     );
 }
 
+/* ---------- String: connectors between pins ---------- */
+
+const linkLayer = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+linkLayer.setAttribute('class', 'studio-links');
+cork.append(linkLayer);
+
+let connecting = false;   // the String tool is switched on
+let picked = null;        // first pin chosen for a new string
+let linksRaf = 0;
+
+function scheduleLinks() {
+    if (linksRaf) return;
+    linksRaf = requestAnimationFrame(() => {
+        linksRaf = 0;
+        drawLinks();
+    });
+}
+
+// where a string ties on: the pin's thumbtack
+function tackPoint(node, c) {
+    const r = (node.querySelector('.pin-tack') || node).getBoundingClientRect();
+    return { x: r.left + r.width / 2 - c.left, y: r.top + r.height / 2 - c.top };
+}
+
+function drawLinks() {
+    const c = cork.getBoundingClientRect();
+    const NS = 'http://www.w3.org/2000/svg';
+    const groups = [];
+    for (const link of links) {
+        const a = items.find((it) => it.id === link.a);
+        const b = items.find((it) => it.id === link.b);
+        if (!a || !b || !onBoard(a) || !onBoard(b)) continue;
+        const na = nodeOf(a);
+        const nb = nodeOf(b);
+        if (!na || !nb) continue;
+        const p = tackPoint(na, c);
+        const q = tackPoint(nb, c);
+        const sag = Math.min(60, Math.hypot(q.x - p.x, q.y - p.y) * 0.15);   // yarn hangs a little
+        const d = `M${p.x},${p.y} Q${(p.x + q.x) / 2},${(p.y + q.y) / 2 + sag} ${q.x},${q.y}`;
+        const g = document.createElementNS(NS, 'g');
+        g.setAttribute('class', 'studio-link');
+        g.dataset.a = link.a;
+        g.dataset.b = link.b;
+        for (const cls of ['studio-link-hit', 'studio-link-shadow', 'studio-link-yarn']) {
+            const path = document.createElementNS(NS, 'path');
+            path.setAttribute('class', cls);
+            path.setAttribute('d', d);
+            g.append(path);
+        }
+        const title = document.createElementNS(NS, 'title');
+        title.textContent = 'Click to cut this string';
+        g.append(title);
+        groups.push(g);
+    }
+    linkLayer.replaceChildren(...groups);
+}
+new ResizeObserver(scheduleLinks).observe(cork);
+
+// click a string to cut it
+linkLayer.addEventListener('click', (e) => {
+    const g = e.target.closest('.studio-link');
+    if (!g) return;
+    const link = links.find((l) => l.a === g.dataset.a && l.b === g.dataset.b);
+    if (!link) return;
+    links = links.filter((l) => l !== link);
+    save();
+    updateBoard();
+    say('String cut.', { label: 'Undo', run() { links.push(link); save(); updateBoard(); } });
+});
+
+// while tying string, clicks on a pin only pick it (they don't press its buttons)
+cork.addEventListener('click', (e) => {
+    if (connecting && e.target.closest('.pin')) {
+        e.preventDefault();
+        e.stopPropagation();
+    }
+}, true);
+
+function setConnecting(on) {
+    connecting = on;
+    room.classList.toggle('is-connecting', on);
+    stringTool.classList.toggle('is-on', on);
+    stringTool.setAttribute('aria-pressed', String(on));
+    if (picked) nodeOf(picked)?.classList.remove('is-picked');
+    picked = null;
+    if (on) say('Click a pin, then another pin, to tie them with string. Click String again or press Esc when done.');
+    else toast.hidden = true;
+}
+
+function pickForString(item) {
+    if (!picked) {
+        picked = item;
+        nodeOf(item)?.classList.add('is-picked');
+        return;
+    }
+    nodeOf(picked)?.classList.remove('is-picked');
+    if (picked !== item) {
+        const a = picked.id;
+        const b = item.id;
+        const existing = links.find((l) => (l.a === a && l.b === b) || (l.a === b && l.b === a));
+        if (existing) links = links.filter((l) => l !== existing);   // tying the same pair again unties it
+        else links.push({ a, b });
+        save();
+        updateBoard();
+    }
+    picked = null;
+}
+
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && connecting) setConnecting(false);
+});
+
+/* ---------- Projects: a title packs up everything tied to it ---------- */
+
+// Pins reachable from the title along strings. Other titles are separate projects, so the
+// search stops at them.
+function projectMembers(title) {
+    const seen = new Set([title.id]);
+    const queue = [title.id];
+    const members = [];
+    while (queue.length) {
+        const id = queue.shift();
+        for (const l of links) {
+            const other = l.a === id ? l.b : l.b === id ? l.a : null;
+            if (!other || seen.has(other)) continue;
+            seen.add(other);
+            const it = items.find((x) => x.id === other);
+            if (!it || !onBoard(it) || it.type === 'title') continue;
+            members.push(it);
+            queue.push(other);
+        }
+    }
+    return members;
+}
+
+const packedInto = (title) => items.filter((it) => it.packedIn === title.id);
+
+// keep links drawn while pins fly in or out of a project
+function animateLinks(ms) {
+    const end = performance.now() + ms;
+    (function tick() {
+        drawLinks();
+        if (performance.now() < end) requestAnimationFrame(tick);
+    })();
+}
+
+const PACK_MS = 380;
+
+function packProject(title) {
+    const members = projectMembers(title);
+    if (!members.length) return;
+    const tNode = nodeOf(title);
+    const tr = tNode.getBoundingClientRect();
+    for (const it of members) {
+        const node = nodeOf(it);
+        it.packedIn = title.id;
+        if (!node) continue;
+        const r = node.getBoundingClientRect();
+        node.style.setProperty('--to-x', `${tr.left + tr.width / 2 - (r.left + r.width / 2)}px`);
+        node.style.setProperty('--to-y', `${tr.top + tr.height / 2 - (r.top + r.height / 2)}px`);
+        node.classList.add('is-packing', 'is-packed-away');
+        setTimeout(() => node.remove(), PACK_MS);
+    }
+    animateLinks(PACK_MS);
+    setTimeout(() => { save(); updateBoard(); }, PACK_MS + 20);
+    say(`${members.length} ${members.length === 1 ? 'pin' : 'pins'} packed into "${title.data.text || 'Project'}".`);
+}
+
+function unpackProject(title, { animate = true } = {}) {
+    const members = packedInto(title);
+    const tNode = nodeOf(title);
+    const tr = tNode?.getBoundingClientRect();
+    for (const it of members) {
+        it.packedIn = null;
+        it.z = ++topZ;
+        if (!onBoard(it)) continue;
+        const node = renderItem(it);
+        if (!animate || !tr) continue;
+        // start shrunk on the title, then grow back out to where it was
+        const r = node.getBoundingClientRect();
+        node.style.setProperty('--to-x', `${tr.left + tr.width / 2 - (r.left + r.width / 2)}px`);
+        node.style.setProperty('--to-y', `${tr.top + tr.height / 2 - (r.top + r.height / 2)}px`);
+        node.classList.add('is-packed-away');
+        void node.offsetWidth;
+        node.classList.add('is-packing');
+        node.classList.remove('is-packed-away');
+        setTimeout(() => node.classList.remove('is-packing'), PACK_MS);
+    }
+    if (animate) animateLinks(PACK_MS);
+    save();
+    updateBoard();
+}
+
+// the controls on each title pin: pack up what's tied to it, or unpack it again
+function refreshProjects() {
+    for (const title of items) {
+        if (title.type !== 'title') continue;
+        const node = nodeOf(title);
+        const box = node?.querySelector('.pin-project');
+        if (!box) continue;
+        const packed = packedInto(title).length;
+        const loose = packed ? 0 : projectMembers(title).length;
+        node.classList.toggle('is-project-packed', packed > 0);
+        if (packed) {
+            box.replaceChildren(
+                h('span', { class: 'pin-project-count', text: `${packed} packed` }),
+                h('button', { type: 'button', class: 'pin-button', text: 'Unpack', onclick: () => unpackProject(title) }),
+            );
+        } else if (loose) {
+            box.replaceChildren(
+                h('button', { type: 'button', class: 'pin-button', text: `Pack up (${loose})`, title: 'Shrink this project into its title', onclick: () => packProject(title) }),
+            );
+        } else {
+            box.replaceChildren();
+        }
+    }
+}
+
 /* ---------- Desk tools ---------- */
 
 for (const [type, t] of Object.entries(TYPES)) {
@@ -779,6 +1038,13 @@ for (const [type, t] of Object.entries(TYPES)) {
     btn.addEventListener('click', () => createItem(type));
     tools.append(btn);
 }
+
+// the String tool switches "tie mode" on and off
+const stringTool = h('button', { type: 'button', class: 'studio-tool studio-tool--string', 'aria-pressed': 'false', title: 'Tie pins together with string' });
+stringTool.innerHTML = pixelArt(ART.string);
+stringTool.append(h('span', { text: 'String' }));
+stringTool.addEventListener('click', () => setConnecting(!connecting));
+tools.append(stringTool);
 for (const el of document.querySelectorAll('.studio-bin-art')) el.innerHTML = pixelArt(ART[el.dataset.art]);
 
 /* ---------- Folder -> 3D gallery ---------- */
@@ -841,7 +1107,7 @@ function drawHands(target) {
     const size = Math.round(Math.min(Math.max(W * 0.27, 160), 340));
     const k = size / SPRITE;
     const active = pointer ? (pointer.x < W / 2 ? 'left' : 'right') : null;
-    const busy = !!drag || !!(target && target.closest('.pin, .studio-tool, .studio-bin'));
+    const busy = !!drag || !!(target && target.closest('.pin, .studio-tool, .studio-bin, .studio-link'));
 
     for (const [side, hand] of Object.entries(HANDS)) {
         const following = side === active;
@@ -905,6 +1171,6 @@ window.addEventListener('scroll', schedule, { passive: true });
 
 /* ---------- Start ---------- */
 
-for (const item of items) if (!item.archived) renderItem(item);
+for (const item of items) if (onBoard(item)) renderItem(item);
 updateBoard();
 drawHands(null);

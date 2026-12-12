@@ -350,7 +350,8 @@ select {
   color: #2b1d14;
   background: #f5d84a;
   box-shadow: 0 0.4cqw 0.9cqw rgba(0, 0, 0, 0.35);
-  transform: rotate(var(--tilt, 0deg));
+  /* --pack-* move a pin into (or out of) its project title */
+  transform: translate(var(--pack-x, 0px), var(--pack-y, 0px)) scale(var(--pack-s, 1)) rotate(var(--tilt, 0deg));
   transition: transform 0.12s ease, box-shadow 0.12s ease;
   touch-action: none;
 }
@@ -846,4 +847,81 @@ textarea.pin-field { min-height: 6em; }
   .pin::after,
   .studio-tool::after,
   .studio-bin::after { animation: none !important; }
+}
+
+/* ---------- String between pins ---------- */
+.studio-links {
+  position: absolute;
+  inset: 0;
+  z-index: 1600;              /* above the pins (their stacking stays below 1500) */
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.studio-links path { fill: none; }
+
+.studio-link-hit {
+  stroke: transparent;
+  stroke-width: 14;
+  pointer-events: stroke;     /* click a string to cut it */
+}
+
+.studio-link-shadow {
+  stroke: rgba(0, 0, 0, 0.35);
+  stroke-width: 3;
+  transform: translate(1px, 3px);
+}
+
+.studio-link-yarn {
+  stroke: #c62f25;
+  stroke-width: 3;
+  shape-rendering: crispEdges;
+}
+
+.studio-link:hover .studio-link-yarn { stroke: #ffe14a; }
+
+.studio-tool.is-on { background: #9b7be0; }
+
+/* the first pin picked while tying string */
+.pin.is-picked::after {
+  opacity: 1;
+  border-color: #c62f25;
+  animation: none;
+}
+
+/* ---------- Projects packed into their title ---------- */
+.pin.is-packing {
+  transition: transform 0.38s ease-in-out, opacity 0.38s ease-in-out;
+}
+
+.pin.is-packed-away {
+  --pack-x: var(--to-x, 0px);
+  --pack-y: var(--to-y, 0px);
+  --pack-s: 0.1;
+  opacity: 0;
+}
+
+.pin-project {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3em;
+  margin-top: 0.3em;
+  font-size: 0.85em;
+}
+
+.pin-project:empty { display: none; }
+
+.pin-project-count { font-weight: bold; }
+
+/* a packed project looks like a little stack of notes under its title */
+.pin--title.is-project-packed {
+  box-shadow:
+    4px 4px 0 #d9b82c,
+    8px 8px 0 #b8962a,
+    12px 12px 0 #8a7420,
+    0 0.4cqw 0.9cqw 8px rgba(0, 0, 0, 0.35);
 }
