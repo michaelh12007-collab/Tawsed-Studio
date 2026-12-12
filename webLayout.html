@@ -16,24 +16,23 @@
         <hr>
     </header>
 
-    <section>
+    <section id="creative-studio" class="studio">
         <h2>Creative Studio</h2>
-        <div>
-            <canvas id="creative-board" width="500" height="400" style="border:1px solid black;"></canvas>
-            
-            
-        </div>
-        <div>
-            <button id="postNote" type="button">Post it Note</button>
-            <button id="notes">Notes</button>
-            <button id="projects">Projects</button>
-            <button id="titles">Titles</button>
-            <button id="timeline">Timeline</button>
-            <button id="ideaList">Idea List</button>
-            <button id="calendar">Calendar</button>
-            <button id="portfolio">Portfolio</button>
-            <button id="contacts">Contacts</button>
-            <button id="polariod">Import work</button>
+        <div class="studio-room" id="studio-room">
+            <div class="studio-board">
+                <div class="studio-cork" id="studio-cork" aria-label="Pinboard">
+                    <p class="studio-empty">Pick something from the desk below to pin it here.</p>
+                </div>
+            </div>
+            <div class="studio-desk">
+                <div class="studio-tools" id="studio-tools" role="toolbar" aria-label="Add to the board"></div>
+                <div class="studio-bins">
+                    <button class="studio-bin" id="studio-toss" type="button" title="Toss: drag something here to delete it"><span class="studio-bin-art" data-art="toss"></span><span>Toss</span></button>
+                    <button class="studio-bin" id="studio-archive" type="button" title="Archive: drag something here to put it away, click to see the box" aria-expanded="false"><span class="studio-bin-art" data-art="archive"></span><span>Archive <b id="studio-archive-count">0</b></span></button>
+                </div>
+            </div>
+            <div class="studio-archive-list" id="studio-archive-list" hidden></div>
+            <div class="studio-toast" id="studio-toast" role="status" hidden></div>
         </div>
     </section>
 
@@ -64,7 +63,7 @@
         <div class="film-category-nav" id="film-category-nav" aria-label="Film categories"></div>
         <div class="film-details" id="film-details" aria-live="polite"></div>
     </section>
-    <script src="creativeStudio.js"></script>
+    <script type="module" src="creativeStudio.js"></script>
     <script src="shop.js"></script>
     <script type="module" src="filmSphere.js"></script>
 </body>

@@ -4,7 +4,7 @@ A creative studio website for artists and developers — create, share, and mana
 
 ## Sections
 
-- **Creative Studio** — a canvas board with post-it notes and planning tools (notes, projects, timeline, idea list, calendar, portfolio, contacts, import work).
+- **Creative Studio** — a pinboard you fill from the desk below it: titles, green/red notes, idea napkin, timeline, calendar, contacts, to-do list, business card, polaroid, goal progress and a Plans & Portfolio folder that opens as a walk-around 3D gallery. Pixel hands follow the mouse; drag pins to Toss or Archive. The board saves in the browser.
 - **Video Game** — coming soon.
 - **Shop** — purchase tokens.
 - **5 Dollar Films** — a 3D film sphere plus commercials, trailers, music videos, series, shorts, tutorials and skate videos.
@@ -15,9 +15,11 @@ A creative studio website for artists and developers — create, share, and mana
 | --- | --- |
 | `webLayout.html` | The page layout |
 | `webStyle.css` | Styles |
-| `creativeStudio.js` | Creative Studio canvas logic |
+| `creativeStudio.js` | Creative Studio board, pins and hands |
+| `creativeGallery.js` | 3D gallery for folders (placeholder; delete this file to remove it) |
+| `filmSphere.js`, `films.js` | 5 Dollar Films sphere and film list |
 | `shop.js` | Shop token counter |
 
 ## Running locally
 
-Open `webLayout.html` in a browser, or serve the folder with any static server.
+Serve the folder with any static server (for example `jwebserver -d .` or `npx serve`) and open `webLayout.html`. Opening the file directly won't run the JavaScript modules.
