@@ -835,7 +835,10 @@ function setFrame(hand, frame) {
 function drawHands(target) {
     const W = room.clientWidth;
     const H = room.clientHeight;
-    const size = Math.round(Math.min(Math.max(W * 0.2, 130), 260));
+    // the hands rest at the bottom corners of the part of the studio you can see, so they stay on screen
+    const r = room.getBoundingClientRect();
+    const bottom = Math.max(0, Math.min(H, window.innerHeight - r.top));
+    const size = Math.round(Math.min(Math.max(W * 0.27, 160), 340));
     const k = size / SPRITE;
     const active = pointer ? (pointer.x < W / 2 ? 'left' : 'right') : null;
     const busy = !!drag || !!(target && target.closest('.pin, .studio-tool, .studio-bin'));
@@ -849,7 +852,7 @@ function drawHands(target) {
             y = pointer.y - hand.palm[1] * k;
         } else {
             x = side === 'left' ? 0 : W - size;
-            y = H - size;
+            y = bottom - size;
         }
         hand.el.style.width = `${size}px`;
         hand.el.style.height = `${size}px`;
@@ -861,8 +864,8 @@ function drawHands(target) {
         const ax = x + hand.armEnd[0] * k;
         const ay = y + hand.armEnd[1] * k;
         const cx = side === 'left' ? -size * 0.1 : W + size * 0.1;
-        const cy = H + size * 0.3;
-        const show = following && ay < H;
+        const cy = bottom + size * 0.3;
+        const show = following && ay < bottom;
         for (const line of [hand.outline, hand.fill]) {
             line.setAttribute('x1', ax);
             line.setAttribute('y1', ay);
@@ -898,6 +901,7 @@ room.addEventListener('pointerleave', () => {
     schedule();
 });
 new ResizeObserver(schedule).observe(room);
+window.addEventListener('scroll', schedule, { passive: true });
 
 /* ---------- Start ---------- */
 
