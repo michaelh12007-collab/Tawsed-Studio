@@ -801,3 +801,49 @@ textarea.pin-field { min-height: 6em; }
   color: #fff;
   background: rgba(155, 123, 224, 0.85);
 }
+
+/* ---------- Yellow pixel highlight on whatever you hover in the studio ---------- */
+.studio-tool,
+.studio-bin { position: relative; }
+
+.pin::after,
+.studio-tool::after,
+.studio-bin::after {
+  --px: 4px;   /* size of one "pixel" of the highlight */
+  content: "";
+  position: absolute;
+  inset: calc(var(--px) * -2);
+  border: var(--px) solid #ffe14a;
+  /* cut the corners off in one-pixel steps, like a pixel-art frame */
+  clip-path: polygon(
+    var(--px) 0, calc(100% - var(--px)) 0,
+    calc(100% - var(--px)) var(--px), 100% var(--px),
+    100% calc(100% - var(--px)), calc(100% - var(--px)) calc(100% - var(--px)),
+    calc(100% - var(--px)) 100%, var(--px) 100%,
+    var(--px) calc(100% - var(--px)), 0 calc(100% - var(--px)),
+    0 var(--px), var(--px) var(--px)
+  );
+  opacity: 0;
+  pointer-events: none;
+}
+
+.pin:hover::after,
+.pin.is-dragging::after,
+.studio-tool:hover::after,
+.studio-tool:focus-visible::after,
+.studio-bin:hover::after,
+.studio-bin:focus-visible::after,
+.studio-bin.is-target::after {
+  opacity: 1;
+  animation: studio-pixel-blink 0.9s steps(1) infinite;
+}
+
+@keyframes studio-pixel-blink {
+  50% { border-color: #fff3a0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pin::after,
+  .studio-tool::after,
+  .studio-bin::after { animation: none !important; }
+}
