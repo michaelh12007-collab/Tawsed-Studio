@@ -23,6 +23,10 @@ const HAND = {
 // The sphere sits this far below the middle of the stage (scene units) so the fingers fit above it.
 const SPHERE_DROP = 0.46;
 const PIECE_SPACING = 2.2; // room each piece takes around a ring, in piece widths (bigger = fewer, wider gaps)
+// Pixel-art look: the 3D view renders at 1/PIXEL_SIZE resolution and is scaled up without smoothing,
+// and the strip textures are drawn at 1/TEXTURE_PIXEL resolution.
+const PIXEL_SIZE = 3;
+const TEXTURE_PIXEL = 4;
 
 const stage = document.getElementById('film-stage');
 const nav = document.getElementById('film-category-nav');
@@ -250,6 +254,29 @@ function makeStripCanvas(cat, frames, slotPx, onChange) {
     return canvas;
 }
 
+// Shrink a strip canvas into chunky pixels: hard-edged alpha (for the sprocket holes)
+// and a small colour palette, then let the GPU scale it up with nearest filtering.
+function pixelate(src) {
+    const out = document.createElement('canvas');
+    out.width = Math.max(1, Math.round(src.width / TEXTURE_PIXEL));
+    out.height = Math.max(1, Math.round(src.height / TEXTURE_PIXEL));
+    const ctx = out.getContext('2d', { willReadFrequently: true });
+    function update() {
+        ctx.clearRect(0, 0, out.width, out.height);
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(src, 0, 0, out.width, out.height);
+        const img = ctx.getImageData(0, 0, out.width, out.height);
+        const d = img.data;
+        for (let i = 0; i < d.length; i += 4) {
+            d[i + 3] = d[i + 3] > 140 ? 255 : 0;
+            for (let c = 0; c < 3; c++) d[i + c] = Math.round(d[i + c] / 32) * 32;   // posterize
+        }
+        ctx.putImageData(img, 0, 0);
+    }
+    update();
+    return { canvas: out, update };
+}
+
 /* ---------- The hand behind the sphere ---------- */
 
 // Two copies of the hand: the whole hand behind the 3D canvas (the palm the sphere sits in),
@@ -317,8 +344,8 @@ function createHand(THREE, camera) {
 /* ---------- 3D scene ---------- */
 
 function initSphere(THREE) {
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true });
+    renderer.setPixelRatio(1 / PIXEL_SIZE);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     const canvas = renderer.domElement;
     canvas.setAttribute('aria-hidden', 'true');
@@ -336,17 +363,18 @@ function initSphere(THREE) {
     rimLight.position.set(-4, -1, -3);
     scene.add(rimLight);
 
+    // three flat shading steps instead of smooth light, like hand-shaded pixel art
+    const toonSteps = new THREE.DataTexture(new Uint8Array([70, 150, 255]), 3, 1, THREE.RedFormat);
+    toonSteps.minFilter = THREE.NearestFilter;
+    toonSteps.magFilter = THREE.NearestFilter;
+    toonSteps.needsUpdate = true;
+
     const globe = new THREE.Group();
     scene.add(globe);
 
     const core = new THREE.Mesh(
         new THREE.SphereGeometry(CORE_RADIUS, 64, 48),
-        new THREE.MeshStandardMaterial({
-            color: 0x3d1670,
-            emissive: 0x14052a,
-            roughness: 0.45,
-            metalness: 0.1,
-        }),
+        new THREE.MeshToonMaterial({ color: 0x3d1670, emissive: 0x14052a, gradientMap: toonSteps }),
     );
     globe.add(core);
 
@@ -357,7 +385,6 @@ function initSphere(THREE) {
     const bandLen = Math.min(slot * 0.97, 0.12 * Math.PI);
     const bandHeight = BAND_RADIUS * bandLen;   // a square piece is this wide too
     const pxPerUnit = FRAME_H / bandHeight;
-    const anisotropy = renderer.capabilities.getMaxAnisotropy();
 
     const bands = categories.map((cat, i) => {
         const thetaStart = THETA_MIN + i * slot + (slot - bandLen) / 2;
@@ -371,22 +398,26 @@ function initSphere(THREE) {
 
         // target = where the strip is heading; the mesh eases toward it every frame
         const band = { cat, frames, repeat, slotPx, thetaMid, glow: 0, vel: 0, target: i * 0.7, size: 1, shown: true };
+        let pixels = null;
         const stripCanvas = makeStripCanvas(cat, frames, slotPx, () => {
-            if (band.texture) band.texture.needsUpdate = true;
+            if (!band.texture) return;
+            pixels.update();
+            band.texture.needsUpdate = true;
         });
+        pixels = pixelate(stripCanvas);
 
-        const texture = new THREE.CanvasTexture(stripCanvas);
+        const texture = new THREE.CanvasTexture(pixels.canvas);
+        texture.magFilter = THREE.NearestFilter;
+        texture.minFilter = THREE.NearestFilter;
+        texture.generateMipmaps = false;
         texture.colorSpace = THREE.SRGBColorSpace;
         texture.wrapS = THREE.RepeatWrapping;
         texture.repeat.set(repeat, 1);
-        texture.anisotropy = anisotropy;
-
-        const material = new THREE.MeshStandardMaterial({
+        const material = new THREE.MeshToonMaterial({
             map: texture,
+            gradientMap: toonSteps,
             alphaTest: 0.5,     // sprocket holes and gaps stay see-through
             side: THREE.DoubleSide,
-            roughness: 0.6,
-            metalness: 0.05,
             emissive: new THREE.Color(0xffd9a0),
             emissiveMap: texture,
             emissiveIntensity: 0,

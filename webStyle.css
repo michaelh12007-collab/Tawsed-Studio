@@ -239,6 +239,7 @@ select {
 .film-stage canvas {
   position: relative;
   z-index: 1;
+  image-rendering: pixelated;  /* the sphere renders at low resolution for a pixel-art look */
 }
 
 .film-tooltip,
