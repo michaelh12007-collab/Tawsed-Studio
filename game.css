@@ -1,0 +1,311 @@
+/* Video Game section (gameSection.js): the Earth, its moons, the game board and the tree */
+.game-scene {
+  --ink: #1b1230;
+  --paper: #fff8e8;
+  --pick: #ffe14a;
+  position: relative;
+  height: clamp(660px, 58vw, 860px);
+  overflow: hidden;
+  color: var(--ink);
+  background: #a4def9;
+  isolation: isolate;
+}
+
+.game-scene canvas,
+.game-title img,
+.game-earth-sprite { image-rendering: pixelated; }
+
+.game-scene button { font: inherit; }
+
+.game-sky {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(100% + 6px);
+  max-width: none;
+  height: 100%;
+  object-fit: cover;
+  object-position: left bottom;
+  opacity: 0;
+  transition: opacity 0.35s steps(5, end);
+}
+
+.game-sky.is-on { opacity: 1; }
+
+.game-title {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  z-index: 3;
+  width: clamp(224px, 27vw, 336px);
+  margin: 0;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.game-title img { display: block; width: 100%; }
+
+.game-orbits,
+.game-pointer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.game-orbits path {
+  fill: none;
+  stroke: var(--paper);
+  stroke-width: 4;
+  stroke-dasharray: 12 8;
+}
+
+/* ---------- planets ---------- */
+.game-earth,
+.game-moon {
+  position: absolute;
+  z-index: 2;
+  padding: 0;
+  border: 0;
+  background: none;
+  transform: translate(-50%, -50%);
+  cursor: pointer;
+}
+
+/* thirty 64px frames, cropped to the 21 x 20 pixels the Earth covers */
+.game-earth {
+  top: var(--cy);
+  left: var(--cx);
+  width: calc(21 * var(--e));
+  height: calc(20 * var(--e));
+}
+
+.game-earth-window {
+  position: absolute;
+  inset: 0;
+}
+
+.game-earth-sprite {
+  position: absolute;
+  top: calc(-23 * var(--e));
+  left: calc(-25 * var(--e));
+  width: calc(64 * var(--e));
+  height: calc(64 * var(--e));
+  background: url("images/game/earth.png") 0 0 / 3000% 100% no-repeat;
+  clip-path: inset(calc(23 * var(--e)) calc(18 * var(--e)) calc(21 * var(--e)) calc(25 * var(--e)));
+  animation: game-earth 6s steps(30, jump-none) infinite;
+}
+
+@keyframes game-earth {
+  to { background-position: 100% 0; }
+}
+
+.game-moon canvas {
+  display: block;
+  width: calc(var(--size) * var(--px));
+  max-width: none;
+  height: calc(var(--size) * var(--px));
+}
+
+.game-moon-top { --size: 11; }
+.game-moon-bottom { --size: 15; }
+
+.game-moon-label {
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 8px);
+  padding: 2px 8px;
+  border: 3px solid var(--ink);
+  background: var(--paper);
+  font-size: 0.8rem;
+  font-weight: bold;
+  white-space: nowrap;
+  transform: translateY(-50%);
+}
+
+/* yellow pixel glow around whichever planet is picked */
+.game-earth.is-picked .game-earth-window,
+.game-moon.is-picked canvas {
+  filter: drop-shadow(4px 0 0 var(--pick)) drop-shadow(-4px 0 0 var(--pick)) drop-shadow(0 4px 0 var(--pick)) drop-shadow(0 -4px 0 var(--pick));
+}
+
+.game-scene button:focus-visible,
+.game-sign a:focus-visible { outline: 4px solid var(--pick); outline-offset: 4px; }
+
+/* clouds drifting over the edges of the Earth */
+.game-cloud {
+  position: absolute;
+  z-index: 3;
+  width: calc(34 * var(--px));
+  max-width: none;
+  height: calc(14 * var(--px));
+  pointer-events: none;
+  animation: game-drift 14s steps(16) infinite alternate;
+}
+
+.game-cloud--left {
+  top: calc(var(--cy) - 9 * var(--e));
+  left: calc(var(--cx) - 20 * var(--e));
+}
+
+.game-cloud--right {
+  top: calc(var(--cy) + 2 * var(--e));
+  left: calc(var(--cx) + 3 * var(--e));
+  animation-duration: 19s;
+  animation-direction: alternate-reverse;
+}
+
+@keyframes game-drift {
+  to { transform: translateX(calc(8 * var(--px))); }
+}
+
+/* ---------- the board of games ---------- */
+.game-board-stand {
+  position: absolute;
+  top: 27%;
+  left: 3%;
+  z-index: 3;
+  width: clamp(180px, 20vw, 290px);
+  transform: rotate(-4deg);
+}
+
+/* its two legs */
+.game-board-stand::before,
+.game-board-stand::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  width: 12px;
+  height: 40px;
+  border: 3px solid var(--ink);
+  border-top: 0;
+  background: #45210f;
+}
+
+.game-board-stand::before { left: 10%; }
+.game-board-stand::after { right: 10%; }
+
+.game-board {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding: 10px;
+  border: 4px solid var(--ink);
+  background: #8a5a3b;
+  box-shadow: inset 0 0 0 4px #a8734c;
+}
+
+.game-slot {
+  display: block;
+  min-height: 44px;
+  padding: 0;
+  border: 3px solid var(--ink);
+  background: var(--ink);
+  cursor: pointer;
+}
+
+.game-slot.is-picked { border-color: var(--pick); }
+
+.game-preview {
+  display: block;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+}
+
+.game-scene .game-preview--photo { image-rendering: auto; }
+
+/* ---------- the sign that shows a game ---------- */
+.game-sign {
+  position: absolute;
+  top: 13%;
+  right: 4%;
+  z-index: 5;
+  width: clamp(210px, 26vw, 320px);
+  visibility: hidden;
+}
+
+.has-sign .game-sign { visibility: visible; }
+
+.game-sign-body {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border: 4px solid var(--ink);
+  color: var(--ink);
+  background: var(--paper);
+  text-align: left;
+  text-decoration: none;
+  animation: game-sign 0.2s steps(4);
+}
+
+.game-sign-body .game-preview { border: 3px solid var(--ink); }
+
+a.game-sign-body:hover { background: var(--pick); }
+
+@keyframes game-sign {
+  from { transform: translate(-20px, 30px) scale(0.6); }
+}
+
+.game-tag {
+  justify-self: start;
+  padding: 0 8px;
+  color: var(--paper);
+  background: var(--ink);
+  font-size: 0.8rem;
+  font-weight: bold;
+}
+
+.game-sign-title { font-size: 1.3rem; line-height: 1.2; }
+
+.game-sign-go { font-weight: bold; }
+
+.game-pointer { z-index: 4; }
+.game-pointer-edge { stroke: var(--ink); stroke-width: 12; }
+.game-pointer-fill { stroke: var(--paper); stroke-width: 5; }
+
+.game-hint {
+  position: absolute;
+  bottom: 12px;
+  left: 16px;
+  z-index: 3;
+  margin: 0;
+  padding: 2px 10px;
+  color: var(--paper);
+  background: var(--ink);
+}
+
+.has-sign .game-hint { visibility: hidden; }
+
+/* the tree art is cut off on its right and bottom, so it stands in that corner on the cliff */
+.game-tree {
+  position: absolute;
+  right: 0;
+  bottom: calc(var(--cliff) - 3 * var(--px));
+  z-index: 1;
+  width: calc(64 * var(--px));
+  max-width: none;
+  height: calc(64 * var(--px));
+  pointer-events: none;
+}
+
+/* ---------- phones: stacked like the sketch ---------- */
+@media (max-width: 700px) {
+  .game-scene { height: 1000px; }
+  .game-moon-label { top: -18px; right: 50%; transform: translate(50%, -50%); }
+  .game-sign { top: 170px; right: 16px; width: 214px; }
+  .game-board-stand { top: auto; bottom: 90px; left: 12px; width: 186px; }
+  .game-board-stand::before,
+  .game-board-stand::after { height: 26px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game-earth-sprite,
+  .game-cloud,
+  .game-sign-body { animation: none; }
+  .game-sky { transition: none; }
+}

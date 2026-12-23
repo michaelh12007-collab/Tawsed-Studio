@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Tawsed Studio</title>
     <link rel="stylesheet" href="webStyle.css">
+    <link rel="stylesheet" href="game.css">
     <link rel="stylesheet" href="comic.css">
     <script type="importmap">
         { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
@@ -37,9 +38,21 @@
         </div>
     </section>
 
-    <section>
-        <h2>Video Game</h2>
-        
+    <section id="game-section" aria-labelledby="game-title">
+        <div class="game-scene" id="game-scene">
+            <canvas class="game-sky" aria-hidden="true"></canvas>
+            <canvas class="game-sky" aria-hidden="true"></canvas>
+            <svg class="game-orbits" id="game-orbits" aria-hidden="true"><path></path></svg>
+            <h2 class="game-title" id="game-title"><img src="images/game/title.png" alt="Video Game" width="168" height="100"></h2>
+            <button class="game-earth" id="game-earth" type="button"><span class="game-earth-window"><span class="game-earth-sprite"></span></span></button>
+            <canvas class="game-cloud game-cloud--left" aria-hidden="true"></canvas>
+            <canvas class="game-cloud game-cloud--right" aria-hidden="true"></canvas>
+            <canvas class="game-tree" id="game-tree" width="64" height="64" aria-hidden="true"></canvas>
+            <div class="game-board-stand"><div class="game-board" id="game-board" role="group" aria-label="All games"></div></div>
+            <svg class="game-pointer" id="game-pointer" aria-hidden="true"></svg>
+            <div class="game-sign" id="game-sign" aria-live="polite"></div>
+            <p class="game-hint">Pick a planet to see its game</p>
+        </div>
     </section>
 
     <section id="comic-section" class="comic">
@@ -83,6 +96,7 @@
     <script type="module" src="creativeStudio.js"></script>
     <script src="shop.js"></script>
     <script type="module" src="filmSphere.js"></script>
+    <script type="module" src="gameSection.js"></script>
     <script type="module" src="comicBook.js"></script>
 </body>
 
