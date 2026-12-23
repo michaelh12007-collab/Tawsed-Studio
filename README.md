@@ -6,6 +6,7 @@ A creative studio website for artists and developers — create, share, and mana
 
 - **Creative Studio** — a pinboard you fill from the desk below it: titles, green/red notes, idea napkin, timeline, calendar, contacts, to-do list, business card, polaroid, goal progress and a Plans & Portfolio folder that opens as a walk-around 3D gallery. Pixel hands follow the mouse; drag pins to Toss or Archive. The board saves in the browser.
 - **Video Game** — coming soon.
+- **Comics** — a looping pixel book; click it and it opens into a comic you can flip through.
 - **Shop** — purchase tokens.
 - **5 Dollar Films** — a 3D film sphere plus commercials, trailers, music videos, series, shorts, tutorials and skate videos.
 
@@ -18,6 +19,8 @@ A creative studio website for artists and developers — create, share, and mana
 | `creativeStudio.js` | Creative Studio board, pins and hands |
 | `creativeGallery.js` | 3D gallery for folders (placeholder; delete this file to remove it) |
 | `filmSphere.js`, `films.js` | 5 Dollar Films sphere and film list |
+| `comicBook.js`, `comic.css` | Comics section: looping book sprite and flip book |
+| `comicPages.js` | The comic's title and page images (add your art here) |
 | `shop.js` | Shop token counter |
 
 ## Running locally

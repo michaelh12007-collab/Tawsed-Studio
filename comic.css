@@ -1,0 +1,250 @@
+/* Comics: looping pixel book that opens into a flip book (comicBook.js) */
+.comic {
+  --comic-night: #3d2c78;
+  --comic-cover: #663931;
+  --comic-cover-dark: #45241f;
+  --comic-paper: #fff8e8;
+  --comic-glow: #5ff5ff;
+  padding: 32px 16px 40px;
+  color: var(--comic-paper);
+  background: var(--comic-night);
+}
+
+.comic h2 {
+  margin: 0 0 8px;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(1.6rem, 4vw, 2.4rem);
+  letter-spacing: 0.04em;
+}
+
+/* ---------- the sprite: ten 64px frames, cropped to the 40 x 36 pixels around the book ---------- */
+.comic-open {
+  --u: 7px;                    /* screen size of one sprite pixel */
+  position: relative;
+  display: block;
+  width: calc(40 * var(--u));
+  height: calc(36 * var(--u));
+  margin: 0 auto;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.comic-open:focus-visible { outline: 4px solid var(--comic-glow); }
+
+.comic-sprite {
+  position: absolute;
+  top: calc(-14 * var(--u));
+  left: calc(-12 * var(--u));
+  width: calc(64 * var(--u));
+  height: calc(64 * var(--u));
+  background: url("images/comic/book-sprite.png") 0 0 / 1000% 100% no-repeat;
+  image-rendering: pixelated;
+  animation: comic-sprite 1.4s steps(10, jump-none) infinite;
+}
+
+@keyframes comic-sprite {
+  to { background-position: 100% 0; }
+}
+
+.comic-hint { margin: 8px 0 0; }
+
+@media (max-width: 700px) {
+  .comic-open { --u: 5px; }
+}
+
+/* ---------- the reader ---------- */
+html:has(.comic-reader[open]) { overflow: hidden; }
+
+.comic-reader {
+  --page-h: min(100dvh - 120px, 57vw);
+  --page-w: calc(var(--page-h) * 2 / 3);
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  color: var(--comic-paper);
+  background: #100628;
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+}
+
+@media (max-width: 700px) {
+  .comic-reader { --page-h: min(100dvh - 140px, 132vw); }
+}
+
+.comic-reader::backdrop { background: none; }
+
+.comic-reader[open] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  animation: comic-fade 0.3s ease;
+}
+
+.comic-reader.is-closing {
+  background: transparent;
+  transition: background 0.4s ease;
+}
+
+.comic-reader.is-closing .comic-controls,
+.comic-reader.is-closing .comic-close { visibility: hidden; }
+
+@keyframes comic-fade {
+  from { background: transparent; }
+}
+
+.comic-zoom {
+  width: calc(var(--page-w) * 2);
+  height: var(--page-h);
+  flex: none;
+  perspective: 2400px;
+}
+
+.comic-book {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform: translateX(var(--shift, 0%));
+  transform-style: preserve-3d;
+  transition: transform 0.6s ease-in-out;
+  cursor: pointer;
+}
+
+/* one sheet of paper, hinged on the spine */
+.comic-leaf {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 50%;
+  height: 100%;
+  transform: translateZ(var(--depth, 0px)) rotateY(0deg);
+  transform-origin: left center;
+  transform-style: preserve-3d;
+  transition: transform 0.6s ease-in-out;
+}
+
+.comic-leaf.is-turned { transform: translateZ(var(--depth, 0px)) rotateY(-180deg); }
+
+.comic-side {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  overflow: hidden;
+  color: #2b1d14;
+  background: var(--comic-paper);
+  backface-visibility: hidden;
+}
+
+.comic-side--back { transform: rotateY(180deg); }
+
+/* soft shade where the page meets the spine */
+.comic-side::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(43, 29, 20, 0.28), transparent 9%);
+  pointer-events: none;
+}
+
+.comic-side--back::after { transform: scaleX(-1); }
+
+.comic-side img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.comic-side--cover {
+  color: var(--comic-paper);
+  background: var(--comic-cover);
+  border: 6px solid var(--comic-cover-dark);
+}
+
+.comic-page-number {
+  position: absolute;
+  bottom: 1.5%;
+  left: 0;
+  right: 0;
+  font-size: 0.8rem;
+}
+
+/* ---------- placeholders until there is art ---------- */
+.comic-cover-art {
+  align-self: center;
+  margin: 12%;
+  padding: 14% 6%;
+  border: 6px solid currentColor;
+  font: bold clamp(1.1rem, 3.4vh, 2.1rem) / 1.2 Georgia, "Times New Roman", serif;
+}
+
+.comic-panels {
+  display: grid;
+  grid-template: repeat(6, 1fr) / repeat(6, 1fr);
+  gap: 2.5%;
+  padding: 7% 7% 10%;
+}
+
+.comic-panels span {
+  border: 4px solid #2b1d14;
+  background: #f0e4cb;
+}
+
+.comic-panels span:nth-child(1) { grid-area: 1 / 1 / 3 / 7; }
+.comic-panels span:nth-child(2) { grid-area: 3 / 1 / 5 / 4; }
+.comic-panels span:nth-child(3) { grid-area: 3 / 4 / 5 / 7; }
+.comic-panels span:nth-child(4) { grid-area: 5 / 1 / 7 / 7; }
+
+.comic-panels--2 span:nth-child(1) { grid-area: 1 / 1 / 4 / 4; }
+.comic-panels--2 span:nth-child(2) { grid-area: 1 / 4 / 4 / 7; }
+.comic-panels--2 span:nth-child(3) { grid-area: 4 / 1 / 7 / 5; }
+.comic-panels--2 span:nth-child(4) { grid-area: 4 / 5 / 7 / 7; }
+
+.comic-panels--3 span:nth-child(1) { grid-area: 1 / 1 / 5 / 5; }
+.comic-panels--3 span:nth-child(2) { grid-area: 1 / 5 / 3 / 7; }
+.comic-panels--3 span:nth-child(3) { grid-area: 3 / 5 / 5 / 7; }
+.comic-panels--3 span:nth-child(4) { grid-area: 5 / 1 / 7 / 7; }
+
+/* ---------- controls ---------- */
+.comic-controls {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.comic-controls output { min-width: 10em; }
+
+.comic-button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 3px solid var(--comic-paper);
+  color: var(--comic-paper);
+  background: var(--comic-cover);
+  cursor: pointer;
+}
+
+.comic-button:hover:not(:disabled) { background: #8a5145; }
+.comic-button:focus-visible { outline: 3px solid var(--comic-glow); outline-offset: 2px; }
+.comic-button:disabled { opacity: 0.4; cursor: default; }
+
+.comic-close {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  z-index: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .comic-sprite,
+  .comic-reader[open] { animation: none; }
+  .comic-book,
+  .comic-leaf,
+  .comic-reader.is-closing { transition: none; }
+}

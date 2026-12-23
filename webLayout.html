@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Tawsed Studio</title>
     <link rel="stylesheet" href="webStyle.css">
+    <link rel="stylesheet" href="comic.css">
     <script type="importmap">
         { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
     </script>
@@ -41,6 +42,21 @@
         
     </section>
 
+    <section id="comic-section" class="comic">
+        <h2>Comics</h2>
+        <button class="comic-open" id="comic-open" type="button" aria-label="Open the comic book" aria-haspopup="dialog"><span class="comic-sprite"></span></button>
+        <p class="comic-hint">Click the book to read</p>
+        <dialog class="comic-reader" id="comic-reader" aria-label="Comic book">
+            <button class="comic-button comic-close" id="comic-close" type="button">Close</button>
+            <div class="comic-zoom" id="comic-zoom"><div class="comic-book" id="comic-book"></div></div>
+            <div class="comic-controls">
+                <button class="comic-button" id="comic-prev" type="button">Back</button>
+                <output id="comic-counter"></output>
+                <button class="comic-button" id="comic-next" type="button">Next</button>
+            </div>
+        </dialog>
+    </section>
+
     <section>
         <h2>Shop</h2>
         <div>
@@ -67,6 +83,7 @@
     <script type="module" src="creativeStudio.js"></script>
     <script src="shop.js"></script>
     <script type="module" src="filmSphere.js"></script>
+    <script type="module" src="comicBook.js"></script>
 </body>
 
 </html>
