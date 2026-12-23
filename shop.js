@@ -1,6 +1,6 @@
 // Shop section: token packs on the left of the notebook page, the shirt fitting on the right.
 // The packs and shirts are listed in shopItems.js; the 3D character is in shopCharacter.js.
-import { packs, shirts } from './shopItems.js';
+import { packs, shirts, characterLogo } from './shopItems.js';
 
 const packList = document.getElementById('shop-packs');
 const form = document.getElementById('shop-tokens');
@@ -74,8 +74,7 @@ const swatches = shirts.map((shirt, i) => {
     const button = make('button', 'shop-shirt');
     button.type = 'button';
     button.style.setProperty('--shirt', shirt.color);
-    button.style.setProperty('--trim', shirt.trim);
-    button.style.setProperty('--logo', shirt.ink);
+    button.style.setProperty('--logo', shirt.ink || 'transparent');
     button.append(make('span', 'shop-shirt-icon'), make('span', '', shirt.name));
     button.addEventListener('click', () => wear(i));
     shirtList.append(button);
@@ -95,7 +94,7 @@ new IntersectionObserver(async ([entry], observer) => {
     observer.disconnect();
     try {
         const { createCharacter } = await import('./shopCharacter.js');
-        character = createCharacter(stage);
+        character = createCharacter(stage, characterLogo);
         character.wear(shirts[worn]);
     } catch (err) {
         console.error('The shop character could not start:', err);

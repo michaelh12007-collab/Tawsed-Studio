@@ -15,13 +15,17 @@ export const packs = [
     { price: 100, tokens: null, link: '', art: 'images/shop/price-100.png', letter: 'images/shop/letter-k.png' },
 ];
 
+// The picture inside the circle on the character's top piece (square, images/shop/...).
+// While it is empty the circle stays plain, as in the sketch.
+export const characterLogo = '';
+
 // T-shirts to try on the character.
 //   color    the shirt
-//   trim     the sleeves
-//   logo     a square picture for the chest (images/shop/...); without one, a circle in `ink` is drawn
+//   logo     a square picture for the front (images/shop/...); without one, a circle in `ink` is drawn
+//            (leave both empty for a plain shirt)
 export const shirts = [
-    { name: 'Shirt 1', color: '#fff8e8', trim: '#e8762c', logo: '', ink: '#e8762c' },
-    { name: 'Shirt 2', color: '#2f2a4a', trim: '#2f2a4a', logo: '', ink: '#ffe14a' },
-    { name: 'Shirt 3', color: '#2f9e63', trim: '#fff8e8', logo: '', ink: '#fff8e8' },
-    { name: 'Shirt 4', color: '#d8485f', trim: '#1b1230', logo: '', ink: '#1b1230' },
+    { name: 'Shirt 1', color: '#ffffff', logo: '', ink: '' },
+    { name: 'Shirt 2', color: '#2f2a4a', logo: '', ink: '#ffe14a' },
+    { name: 'Shirt 3', color: '#2f9e63', logo: '', ink: '#fff8e8' },
+    { name: 'Shirt 4', color: '#d8485f', logo: '', ink: '#1b1230' },
 ];
