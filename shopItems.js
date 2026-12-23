@@ -25,7 +25,7 @@ export const characterLogo = '';
 //            (leave both empty for a plain shirt)
 export const shirts = [
     { name: 'Shirt 1', color: '#ffffff', logo: '', ink: '' },
-    { name: 'Shirt 2', color: '#2f2a4a', logo: '', ink: '#ffe14a' },
-    { name: 'Shirt 3', color: '#2f9e63', logo: '', ink: '#fff8e8' },
-    { name: 'Shirt 4', color: '#d8485f', logo: '', ink: '#1b1230' },
+    { name: 'Shirt 2', color: '#ffffff', logo: '', ink: '#1b1230' },
+    { name: 'Shirt 3', color: '#1b1230', logo: '', ink: '#ffffff' },
+    { name: 'Shirt 4', color: '#1b1230', logo: '', ink: '' },
 ];

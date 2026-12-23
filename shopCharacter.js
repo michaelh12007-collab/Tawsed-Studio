@@ -108,7 +108,7 @@ export function createCharacter(stage, logo = '') {
     stripes.wrapS = stripes.wrapT = THREE.RepeatWrapping;
     const striped = paint(0xffffff, { map: stripes });
     const cloth = paint(0xffffff);
-    const paper = paint(0xffffff);   // black and white, like the drawing; only the shirts have colour
+    const paper = paint(0xffffff);   // black and white, like the drawing
 
     add('logoBlock', paper);
     add('shirt', cloth);
