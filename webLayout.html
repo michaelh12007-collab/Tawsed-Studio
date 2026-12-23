@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="webStyle.css">
     <link rel="stylesheet" href="game.css">
     <link rel="stylesheet" href="comic.css">
+    <link rel="stylesheet" href="shop.css">
     <script type="importmap">
         { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
     </script>
@@ -70,17 +71,22 @@
         </dialog>
     </section>
 
-    <section>
-        <h2>Shop</h2>
-        <div>
-            <p>Purchase Tokens</p>
-            <hr>
-            
-            <button id="tokenDown" type="button">&lt;</button>
-            <span id="tokenCount">0</span>
-            <button id="tokenUp" type="button">&gt;</button>
+    <section id="shop-section" class="shop" aria-labelledby="shop-title">
+        <h2 class="shop-title" id="shop-title"><img src="images/shop/title.png" alt="Shop" width="150" height="70"></h2>
+        <div class="shop-page">
+            <span class="shop-hole"></span><span class="shop-hole"></span><span class="shop-hole"></span>
+            <form class="shop-tokens" id="shop-tokens">
+                <h3><img src="images/shop/buy-tokens.png" alt="Buy tokens" width="183" height="50"></h3>
+                <fieldset class="shop-packs" id="shop-packs" aria-label="Token packs"></fieldset>
+                <button class="shop-purchase" type="submit"><img src="images/shop/purchase.png" alt="Purchase" width="258" height="102"></button>
+                <p class="shop-status" id="shop-status" role="status"></p>
+            </form>
+            <div class="shop-fitting">
+                <div class="shop-stage" id="shop-stage" role="img" tabindex="0" aria-label="A character wearing the chosen T-shirt. Use the left and right arrow keys to turn it."><p class="shop-missing">The 3D character can't be shown in this browser.</p></div>
+                <div class="shop-turn"><button id="shop-turn-left" type="button" aria-label="Turn left">&lt;</button><span>Drag to turn</span><button id="shop-turn-right" type="button" aria-label="Turn right">&gt;</button></div>
+                <div class="shop-shirts" id="shop-shirts" role="group" aria-label="T-shirts"></div>
+            </div>
         </div>
-
     </section>
 
     <section id="film-section">
@@ -94,7 +100,7 @@
     </section>
     <link rel ="webStyle.cc">
     <script type="module" src="creativeStudio.js"></script>
-    <script src="shop.js"></script>
+    <script type="module" src="shop.js"></script>
     <script type="module" src="filmSphere.js"></script>
     <script type="module" src="gameSection.js"></script>
     <script type="module" src="comicBook.js"></script>
